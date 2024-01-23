@@ -225,12 +225,12 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
     {
         var subscriptions = new List<DexSubscription>();
 
-        foreach (UniswapV2TokenPair tokensPairContractAddress in TokenPools)
+        foreach (UniswapV2TokenPair pool in TokenPools)
         {
-            await SubscribeAsync<Pair.SwapEventDTO>(subscriptions, tokensPairContractAddress, OnSwapEvent).ConfigureAwait(false);
-            await SubscribeAsync<Pair.SyncEventDTO>(subscriptions, tokensPairContractAddress, OnSyncEvent).ConfigureAwait(false);
-            await SubscribeAsync<Pair.MintEventDTO>(subscriptions, tokensPairContractAddress, OnMintEvent).ConfigureAwait(false);
-            await SubscribeAsync<Pair.BurnEventDTO>(subscriptions, tokensPairContractAddress, OnBurnEvent).ConfigureAwait(false);
+            await SubscribeAsync<Pair.SwapEventDTO>(subscriptions, pool, OnSwapEvent).ConfigureAwait(false);
+            await SubscribeAsync<Pair.SyncEventDTO>(subscriptions, pool, OnSyncEvent).ConfigureAwait(false);
+            await SubscribeAsync<Pair.MintEventDTO>(subscriptions, pool, OnMintEvent).ConfigureAwait(false);
+            await SubscribeAsync<Pair.BurnEventDTO>(subscriptions, pool, OnBurnEvent).ConfigureAwait(false);
         }
 
         return subscriptions;
@@ -456,13 +456,18 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
         return count * _swapFee;
     }
 
-    public override OneSwapInfo MakeSwapInfo(IReadOnlyList<DexTokenPathItem> path, BigInteger amountIn, BigInteger amountOut)
+    public override OneSwapInfo MakeSwapInfo(DexTokenPathItem[] path, BigInteger amountIn, BigInteger amountOut)
     {
-        List<CryptoToken> v2Path = path.Select(p => p.ZeroAreInput ? p.Pool.Token0 : p.Pool.Token1).ToList();
+        var v2Path = new CryptoToken[path.Length + 1];
+        for (int i = 0; i < path.Length; i++)
+        {
+            DexTokenPathItem p = path[i];
+            v2Path[i] = p.ZeroAreInput ? p.Pool.Token0 : p.Pool.Token1;
+        }
 
         // Add Output token
         DexTokenPathItem lastPathItem = path[^1];
-        v2Path.Add(lastPathItem.ZeroAreInput ? lastPathItem.Pool.Token1 : lastPathItem.Pool.Token0);
+        v2Path[path.Length] = lastPathItem.ZeroAreInput ? lastPathItem.Pool.Token1 : lastPathItem.Pool.Token0;
 
         return SolidityBridge.MakeUniswapV2ProtocolSwapInfo(
             _routerContract,

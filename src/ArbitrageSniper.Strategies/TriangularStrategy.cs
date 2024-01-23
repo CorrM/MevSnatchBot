@@ -6,7 +6,7 @@ namespace ArbitrageSniper.Strategies;
 public sealed class TriangularStrategy : MultiPathStrategyBase
 {
     public TriangularStrategy(ILogger<MultiPathStrategyBase> logger, TokensManager tokensManager, SolidityBridge bridge, decimal minProfitPercent)
-        : base(logger, tokensManager, bridge, 4, minProfitPercent)
+        : base(logger, tokensManager, bridge, 3, minProfitPercent)
     {
     }
 }

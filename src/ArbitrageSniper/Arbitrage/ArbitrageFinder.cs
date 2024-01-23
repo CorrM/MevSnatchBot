@@ -32,7 +32,7 @@ public sealed class ArbitrageFinder
         _tokenPools = tokenPools;
     }
 
-    public async Task<List<T>> FindArbitrage<T>(CryptoToken inputToken, CryptoToken outputToken, CreateTradeDlg<T> tradeCreator, int maxMultiHop)
+    public async Task<List<T>> FindArbitrageAsync<T>(CryptoToken inputToken, CryptoToken outputToken, CreateTradeDlg<T> tradeCreator, int maxMultiHop)
     {
         var arbitrageTrades = new List<T>();
         var visitedPairs = new HashSet<DexTokenPoolBase>();

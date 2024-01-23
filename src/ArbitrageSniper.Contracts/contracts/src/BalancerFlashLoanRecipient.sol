@@ -236,7 +236,7 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
                     curSwap.Deadline
                 );
             } else {
-                revert NotSupportedAmmProtocol(curSwap.Protocol);
+                revert NotSupportedAmmProtocolError(curSwap.Protocol);
             }
 
             if (hasError) {
@@ -272,7 +272,7 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
             } else if (curSwap.Protocol == AmmProtocol.UniswapV3) {
                 revert("Not supported yet");
             } else {
-                revert NotSupportedAmmProtocol(curSwap.Protocol);
+                revert NotSupportedAmmProtocolError(curSwap.Protocol);
             }
         }
 
@@ -298,7 +298,7 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
 
             _vault.flashLoan(this, tokens, amounts, data);
         } else {
-            revert NotSupportedLoanProvider(loanProvider);
+            revert NotSupportedLoanProviderError(loanProvider);
         }
 
         return int256(swaps[swaps.length - 1].AmountOutMin) - int256(swaps[0].AmountIn);
@@ -314,20 +314,21 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
         require(tokens.length == 1, "Only support one to one loan");
         require(amounts.length == 1, "Only support one to one loan");
 
+        uint256 amountToPayback = amounts[0] + feeAmounts[0];
         LoanCallbackDataType dataType = abi.decode(userData, (LoanCallbackDataType));
+
         if (dataType == LoanCallbackDataType.ChainSwap) {
             // Do swaps
             (, OneSwapInfo[] memory swaps) = abi.decode(userData, (LoanCallbackDataType, OneSwapInfo[]));
             uint256[] memory amountsOut = doSwapChain(swaps);
 
             // Repay
-            uint256 amountToPayback = amounts[0] + feeAmounts[0];
             uint256 lastAmountOut = amountsOut[swaps.length - 1];
             if (amountToPayback > lastAmountOut) {
-                revert InsufficientFundsToRepayLoan(address(tokens[0]), lastAmountOut, amountToPayback);
+                revert InsufficientFundsToRepayLoanError(address(tokens[0]), lastAmountOut, amountToPayback);
             }
         } else {
-            revert NotSupportedLoanCallbackDataType(dataType);
+            revert NotSupportedLoanCallbackDataTypeError(dataType);
         }
 
         address payable loanProvider = payable(msg.sender); // same as vault

@@ -202,11 +202,11 @@ public sealed class CacheManager : IDisposable
         }
     }
 
-    public JObject? GetToken(string tokenName, CryptoNetwork network)
+    public JObject? GetToken(string tokenSymbol, CryptoNetwork network)
     {
         lock (_lock)
         {
-            JObject? tokenNetworks = GetTokenAllNetworks(tokenName);
+            JObject? tokenNetworks = GetTokenAllNetworks(tokenSymbol);
             return (JObject?)tokenNetworks?.GetValue(network.ToString("G"));
         }
     }

@@ -25,10 +25,10 @@ internal static class Program
         if (args.Length == 0)
         {
             Console.WriteLine("Usage:");
-            Console.WriteLine("  ArbitrageSniper.UI.CLI.exe wallet privateKey");
+            Console.WriteLine("  ArbitrageSniper.UI.CLI.exe wallet_privateKey");
             return 0;
         }
-        
+
         using var cancellationTokenSource = new CancellationTokenSource();
         await using Logger logger = new LoggerConfiguration()
             .WriteTo.Console()

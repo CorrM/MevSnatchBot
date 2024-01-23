@@ -183,7 +183,7 @@ public sealed class InputToOutputReverseStrategy : StrategyBase
         var ret = new List<ArbitrageOpportunityData>();
 
         var sw = Stopwatch.StartNew();
-        List<ArbitrageOpportunityData> trades1 = await arbitrageFinder.FindArbitrage(
+        List<ArbitrageOpportunityData> trades1 = await arbitrageFinder.FindArbitrageAsync(
             opportunity.TokenA,
             opportunity.TokenA,
             TradeCreator,
@@ -200,7 +200,7 @@ public sealed class InputToOutputReverseStrategy : StrategyBase
         );
 
         sw.Restart();
-        List<ArbitrageOpportunityData> trades2 = await arbitrageFinder.FindArbitrage(
+        List<ArbitrageOpportunityData> trades2 = await arbitrageFinder.FindArbitrageAsync(
             opportunity.TokenB,
             opportunity.TokenB,
             TradeCreator,

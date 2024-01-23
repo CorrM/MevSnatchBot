@@ -16,6 +16,8 @@ public enum LoanProvider : byte
 
 public sealed class SolidityBridge
 {
+    private static ABIEncode _encode = new ABIEncode();
+
     private readonly NodeProviderManager _provider;
     private readonly string _contractAddress;
 
@@ -42,18 +44,18 @@ public sealed class SolidityBridge
 
     public static OneSwapInfo MakeUniswapV2ProtocolSwapInfo(
         string router,
-        IReadOnlyList<CryptoToken> path,
+        CryptoToken[] path,
         BigInteger amountIn,
         BigInteger amountOutMin,
         DateTime? deadline = null)
     {
-        if (path.Count < 2)
+        if (path.Length < 2)
         {
             throw new ArgumentException("Path must contain at least 2 tokens.", nameof(path));
         }
 
         // TODO: Check paths are correct ?
-        byte[] pathEncoded = new ABIEncode().GetABIEncoded(new ABIValue("address[]", path.Select(p => p.Address)));
+        byte[] pathEncoded = _encode.GetABIEncoded(new ABIValue("address[]", path.Select(p => p.Address)));
         return new OneSwapInfo()
         {
             Protocol = (byte)DexProtocolType.UniswapV2,
@@ -68,13 +70,13 @@ public sealed class SolidityBridge
 
     public static OneSwapInfo MakeUniswapV3ProtocolSwapInfo(
         string router,
-        IReadOnlyList<(CryptoToken Token, uint PoolFee)> path,
+        (CryptoToken Token, uint PoolFee)[] path,
         BigInteger amountIn,
         BigInteger amountOutMin,
         DateTime? deadline = null)
     {
         // https://docs.uniswap.org/contracts/v3/guides/swaps/multihop-swaps
-        if (path.Count < 2)
+        if (path.Length < 2)
         {
             throw new ArgumentException("Path must contain at least 2 tokens.", nameof(path));
         }
@@ -91,7 +93,7 @@ public sealed class SolidityBridge
         // Remove last poolFee
         values.RemoveAt(values.Count - 1);
 
-        byte[] pathEncoded = new ABIEncode().GetABIEncodedPacked(values.ToArray());
+        byte[] pathEncoded = _encode.GetABIEncodedPacked(values.ToArray());
         return new OneSwapInfo()
         {
             Protocol = (byte)DexProtocolType.UniswapV3,

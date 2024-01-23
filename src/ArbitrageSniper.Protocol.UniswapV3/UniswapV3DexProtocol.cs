@@ -489,16 +489,16 @@ public sealed class UniswapV3DexProtocol : DexProtocolBase<UniswapV3TokenPool>
         return count * (tokenPair.FeePercentage / 100);
     }
 
-    public override OneSwapInfo MakeSwapInfo(IReadOnlyList<DexTokenPathItem> path, BigInteger amountIn, BigInteger amountOut)
+    public override OneSwapInfo MakeSwapInfo(DexTokenPathItem[] path, BigInteger amountIn, BigInteger amountOut)
     {
-        List<(CryptoToken gg, uint FeeInHundredthsOfBip)> path2 = path
+        (CryptoToken gg, uint FeeInHundredthsOfBip)[] path2 = path
             .Select(p =>
                 {
                     var pool = (UniswapV3TokenPool)p.Pool;
                     return (p.ZeroAreInput ? pool.Token0 : pool.Token1, pool.FeeInHundredthsOfBip);
                 }
             )
-            .ToList();
+            .ToArray();
         return SolidityBridge.MakeUniswapV3ProtocolSwapInfo(
             _routerContract,
             path2,

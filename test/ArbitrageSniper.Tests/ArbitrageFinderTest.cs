@@ -98,7 +98,7 @@ public class ArbitrageFinderTest
         };
 
         var arbitrageFinder = new ArbitrageFinder(tokenPools);
-        List<Trade> arbitrageTrades = await arbitrageFinder.FindArbitrage(tokenA, tokenA, tradeCreator, 1);
+        List<Trade> arbitrageTrades = await arbitrageFinder.FindArbitrageAsync(tokenA, tokenA, tradeCreator, 1);
         Assert.Equal(2, arbitrageTrades.Count);
 
         if (arbitrageTrades.Count > 0)
@@ -116,7 +116,7 @@ public class ArbitrageFinderTest
             _testOutputHelper.WriteLine("No Arbitrage Found");
         }
 
-        arbitrageTrades = await arbitrageFinder.FindArbitrage(tokenA, tokenA, tradeCreator, 2);
+        arbitrageTrades = await arbitrageFinder.FindArbitrageAsync(tokenA, tokenA, tradeCreator, 2);
         Assert.Equal(6, arbitrageTrades.Count);
     }
 }

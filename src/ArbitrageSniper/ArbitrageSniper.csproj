@@ -20,10 +20,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Folder Include="Contracts\"/>
-    </ItemGroup>
-
-    <ItemGroup>
         <ProjectReference Include="..\ArbitrageSniper.Contracts\ArbitrageSniper.Contracts.csproj"/>
     </ItemGroup>
 

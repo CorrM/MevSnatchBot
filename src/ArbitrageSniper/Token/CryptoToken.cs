@@ -12,6 +12,8 @@ namespace ArbitrageSniper.Token;
 [DebuggerDisplay("{Symbol} {Name}")]
 public sealed class CryptoToken
 {
+    private readonly decimal _decimalsPow;
+
     /// <summary>
     /// Gets or initializes the network of the token.
     /// </summary>
@@ -42,6 +44,11 @@ public sealed class CryptoToken
     /// </summary>
     public required StandardTokenService TokenService { get; init; }
 
+    public CryptoToken()
+    {
+        _decimalsPow = (decimal)BigInteger.Pow(10, Decimals);
+    }
+
     private async Task<(BigInteger, byte)> GetPriceAmountAndTokenDecimalsAsync(IDexProtocol dex, CryptoToken inTermsOfToken)
     {
         if (Address == inTermsOfToken.Address)
@@ -61,7 +68,7 @@ public sealed class CryptoToken
     /// <returns>The decimal representation of the value in the token's unit.</returns>
     public decimal ConvertToDecimals(BigInteger value)
     {
-        return (decimal)value / (decimal)BigInteger.Pow(10, Decimals);
+        return (decimal)value / _decimalsPow;
     }
 
     /// <summary>

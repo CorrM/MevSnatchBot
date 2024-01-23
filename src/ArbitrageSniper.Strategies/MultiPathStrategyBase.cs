@@ -220,6 +220,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
             }
         }
 
+        // TODO: Try move this logic before create `swaps` will save memory and boot performance
         BigInteger finalOutputAmount = swaps[^1].Swap.AmountOutMin;
         BigInteger profitAmount = finalOutputAmount - optimalAmountIn;
         if (profitAmount <= 0)
@@ -273,7 +274,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
 
         var sw = Stopwatch.StartNew();
 
-        List<ArbitrageOpportunityData> trades = await arbitrageFinder.FindArbitrage(
+        List<ArbitrageOpportunityData> trades = await arbitrageFinder.FindArbitrageAsync(
             opportunity.TokenA,
             opportunity.TokenA,
             TradeCreator,

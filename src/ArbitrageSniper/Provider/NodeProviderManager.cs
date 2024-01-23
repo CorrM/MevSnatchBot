@@ -75,7 +75,6 @@ public sealed class NodeProviderManager : IDisposable
         lock (_lock)
         {
             NodeProvider ret = _providers[_curProviderIdx];
-
             if (_curProviderIdx == _providers.Length - 1)
             {
                 _curProviderIdx = 0;

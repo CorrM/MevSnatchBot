@@ -191,7 +191,7 @@ public abstract class DexProtocolBase<TPool> : IDexProtocol, IAsyncDisposable
     /// <inheritdoc />
     public abstract decimal CalculateSwapFees(decimal count, CryptoToken amountToken, CryptoToken tokenToGetPairOrPool);
 
-    public abstract OneSwapInfo MakeSwapInfo(IReadOnlyList<DexTokenPathItem> path, BigInteger amountIn, BigInteger amountOut);
+    public abstract OneSwapInfo MakeSwapInfo(DexTokenPathItem[] path, BigInteger amountIn, BigInteger amountOut);
 
     /// <inheritdoc />
     public uint GetSwapFeeInHundredthsOfBip(CryptoToken tokenA, CryptoToken tokenB)
@@ -268,9 +268,20 @@ public abstract class DexProtocolBase<TPool> : IDexProtocol, IAsyncDisposable
     /// <returns>Token pair/pool if found. Otherwise null</returns>
     public TPool? GetTokenPair(CryptoToken tokenA, CryptoToken tokenB)
     {
-        return tokenA == tokenB
-            ? null
-            : _tokenPools.Find(p => (p.Token0 == tokenA && p.Token1 == tokenB) || (p.Token0 == tokenB && p.Token1 == tokenA));
+        if (tokenA == tokenB)
+        {
+            return null;
+        }
+
+        foreach (TPool p in _tokenPools)
+        {
+            if ((p.Token0 == tokenA && p.Token1 == tokenB) || (p.Token0 == tokenB && p.Token1 == tokenA))
+            {
+                return p;
+            }
+        }
+
+        return null;
     }
 
     public IObservable<CryptoTokenSwapEvent> GetOnSwapObservable()

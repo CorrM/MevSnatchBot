@@ -95,7 +95,7 @@ public interface IDexProtocol
 
     BigInteger CalculateSwapFees(BigInteger amount, CryptoToken amountToken, CryptoToken tokenToGetPairOrPool);
 
-    OneSwapInfo MakeSwapInfo(IReadOnlyList<DexTokenPathItem> path, BigInteger amountIn, BigInteger amountOut);
+    OneSwapInfo MakeSwapInfo(DexTokenPathItem[] path, BigInteger amountIn, BigInteger amountOut);
 
     Task<bool> InitializeAsync(CacheManager cache, IReadOnlyList<CryptoToken> tokens);
 
