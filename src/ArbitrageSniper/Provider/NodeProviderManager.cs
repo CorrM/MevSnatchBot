@@ -1,7 +1,6 @@
 ﻿using System.Net.WebSockets;
 using System.Numerics;
 using ArbitrageSniper.Network;
-using ArbitrageSniper.Token;
 using Nethereum.Util;
 using Nethereum.Web3;
 using Nethereum.Web3.Accounts;
@@ -87,12 +86,6 @@ public sealed class NodeProviderManager : IDisposable
 
             return ret;
         }
-    }
-
-    public CryptoToken GetNativeToken(TokensManager tokensManager)
-    {
-        // TODO: Make this depend on crypto network native token in the config
-        return tokensManager.Tokens.First(t => t.Symbol == "WMATIC");
     }
 
     public async Task UpdateGasPriceAsync()

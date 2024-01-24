@@ -69,7 +69,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
         return (BigInteger)((BigRational.Sqrt(ea * eb * fee.Numerator * fee.Denominator) - ea * fee.Denominator) / fee.Numerator);
     }
 
-    private static (BigInteger? Ea, BigInteger? Eb) GetEaEb(CryptoToken tokenIn, List<DexTokenPoolBase> pools)
+    private static (BigInteger? Ea, BigInteger? Eb) GetEaEb(CryptoToken tokenIn, DexTokenPoolBase[] pools)
     {
         // https://github.com/ccyanxyz/uniswap-arbitrage-analysis/tree/master#12-optimal-input-amount
         BigInteger? ea = null;
@@ -140,8 +140,8 @@ public abstract class MultiPathStrategyBase : StrategyBase
     }
 
     private async ValueTask<(decimal, List<ArbitrageSwapData>)?> TradeCreatorAsync(
-        List<CryptoToken> path,
-        List<DexTokenPoolBase> route,
+        CryptoToken[] path,
+        DexTokenPoolBase[] route,
         CryptoToken outputToken)
     {
         (BigInteger? ea, BigInteger? eb) = GetEaEb(outputToken, route);
@@ -156,8 +156,8 @@ public abstract class MultiPathStrategyBase : StrategyBase
             return null;
         }
 
-        var swaps = new List<ArbitrageSwapData>(route.Count);
-        if (route.TrueForAll(p => p.Dex == route[0].Dex))
+        var swaps = new List<ArbitrageSwapData>(route.Length);
+        if (Array.TrueForAll(route, p => p.Dex == route[0].Dex))
         {
             // TODO: Maybe remove `GetAmountOutByCustomReserves` in the future
             BigInteger curOutputAmount = route[0].Dex.GetAmountOutByCustomReserves(optimalAmountIn, ea.Value, eb.Value);
@@ -166,8 +166,8 @@ public abstract class MultiPathStrategyBase : StrategyBase
                 return null;
             }
 
-            var swapPath = new DexTokenPathItem[route.Count];
-            for (int i = 0; i < route.Count; i++)
+            var swapPath = new DexTokenPathItem[route.Length];
+            for (int i = 0; i < route.Length; i++)
             {
                 DexTokenPoolBase routePool = route[i];
 
@@ -191,7 +191,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
         else
         {
             BigInteger curInputAmount = optimalAmountIn;
-            for (int i = 0; i < route.Count; i++)
+            for (int i = 0; i < route.Length; i++)
             {
                 DexTokenPoolBase routePool = route[i];
 
@@ -232,7 +232,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
             return null;
         }
 
-        BigInteger gas = Math.Max(route.Count * 100_000, 380_000); // Should be 180_000 but maybe its too much and let it try simulate it
+        BigInteger gas = Math.Max(route.Length * 100_000, 380_000); // Should be 180_000 but maybe its too much and let it try simulate it
         BigInteger gasPrice = Provider.GasPrice;
         (decimal profitInNativeToken, decimal networkCostInNativeToken) =
             await GetProfitAndNetworkCostInNaiveTokenAsync(route[0].Dex, gas, gasPrice, profitAmount, outputToken).ConfigureAwait(false);
@@ -257,12 +257,41 @@ public abstract class MultiPathStrategyBase : StrategyBase
             Math.Round(profitCount, 7),
             outputToken.Symbol,
             Math.Round(netProfitInNativeToken, 4),
-            Provider.GetNativeToken(Tokens).Symbol,
+            Tokens.NativeToken.Symbol,
             gas,
             Math.Round(networkCostInNativeToken, 4)
         );
 
+        // Execute the trade as soon as possible
+#pragma warning disable CS4014
+        DoSwapsAsync(swaps); // Fire and forget
+#pragma warning restore CS4014
+
         return (profitPercent, swaps);
+    }
+
+    private async Task WorkLoop(ArbitrageFinder arbitrageFinder, CryptoToken token, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return; //break;
+        }
+
+        try
+        {
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TaskCanceledException)
+        {
+            return; //break;
+        }
+
+        await arbitrageFinder.FindArbitrageAsync(
+            token,
+            token,
+            TradeCreatorAsync,
+            _hopsCount
+        ).ConfigureAwait(false);
     }
 
     public override async Task RunAsync(IDexProtocol[] dexes, CancellationToken cancellationToken)
@@ -272,49 +301,18 @@ public abstract class MultiPathStrategyBase : StrategyBase
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            await _startTokens.ParallelForEachAsync(async token =>
-                {
-                    if (cancellationToken.IsCancellationRequested)
-                    {
-                        return; //break;
-                    }
-
-                    try
-                    {
-                        await Task.Delay(50, cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (TaskCanceledException)
-                    {
-                        return; //break;
-                    }
-
-                    var sw = Stopwatch.StartNew();
-
-                    List<(decimal, List<ArbitrageSwapData>)?> trades = await arbitrageFinder.FindArbitrageAsync(
-                        token,
-                        token,
-                        TradeCreatorAsync,
-                        _hopsCount
-                    ).ConfigureAwait(false);
-
-                    sw.Stop();
-
-                    if (trades.Count == 0)
-                    {
-                        return; //continue;
-                    }
-
-                    _logger.LogInformation(
-                        "[Strategy] Found {Count} opportunities for {TokenSymbol} in {Time}ms",
-                        trades.Count,
-                        token.Symbol,
-                        sw.ElapsedMilliseconds
-                    );
-
-                    trades.Sort((x, y) => y!.Value.Item1.CompareTo(x!.Value.Item1));
-                },
-                2,
+            var sw = Stopwatch.StartNew();
+            await _startTokens.ParallelForEachAsync(
+                token => WorkLoop(arbitrageFinder, token, cancellationToken),
+                Provider.ProvidersCount * 2,
                 cancellationToken
+            );
+            sw.Stop();
+
+            _logger.LogInformation(
+                "[Strategy] Search opportunities took {Time}ms. ({TimePerOneToken}ms per token)",
+                sw.ElapsedMilliseconds,
+                sw.ElapsedMilliseconds / _startTokens.Length
             );
         }
     }

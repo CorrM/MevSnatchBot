@@ -16,6 +16,7 @@ public sealed class TokensManager
     private bool _init;
 
     public IReadOnlyList<CryptoToken> Tokens => _tokens;
+    public CryptoToken NativeToken { get; private set; } = null!;
 
     public TokensManager(ILogger<TokensManager> logger, DatabaseManager db, NodeProviderManager provider)
     {
@@ -81,7 +82,7 @@ public sealed class TokensManager
         return (true, tokens);
     }
 
-    public async Task<bool> InitializeAsync(string[] tokensContracts, CancellationToken cancellationToken = default)
+    public async Task<bool> InitializeAsync(string[] tokensContracts, Config config, CancellationToken cancellationToken = default)
     {
         if (_init)
         {
@@ -99,6 +100,8 @@ public sealed class TokensManager
             return false;
         }
 
+        string nativeToken = config.Networks.First(n => n.Name == config.Settings.Network).NativeToken;
+        NativeToken = tokens.First(t => t.Address == nativeToken);
         _tokens.AddRange(tokens);
         return true;
     }

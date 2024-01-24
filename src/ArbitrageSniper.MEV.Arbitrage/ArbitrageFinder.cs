@@ -21,7 +21,7 @@ namespace ArbitrageSniper.MEV.Arbitrage;
 /// <returns>
 ///     The created trade of type <typeparamref name="T"/> or <c>null</c> if no trade is created.
 /// </returns>
-public delegate ValueTask<T?> CreateTradeDlg<T>(List<CryptoToken> path, List<DexTokenPoolBase> route, CryptoToken tokenOut);
+public delegate ValueTask<T?> CreateTradeDlg<T>(CryptoToken[] path, DexTokenPoolBase[] route, CryptoToken tokenOut);
 
 public sealed class ArbitrageFinder
 {
@@ -85,8 +85,8 @@ public sealed class ArbitrageFinder
             if (nextToken == outputToken && path.Count > 2)
             {
                 // Create new instances to avoid modification of the original lists by the delegate.
-                var newPath = new List<CryptoToken>(path);
-                var newRoute = new List<DexTokenPoolBase>(route);
+                CryptoToken[] newPath = path.ToArray();
+                DexTokenPoolBase[] newRoute = route.ToArray();
 
                 T? createdTrade = await tradeCreator(newPath, newRoute, outputToken).ConfigureAwait(false);
                 if (createdTrade is not null)

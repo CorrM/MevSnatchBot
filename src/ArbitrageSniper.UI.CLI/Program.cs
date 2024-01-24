@@ -253,7 +253,7 @@ internal static class Program
         }
 
         var tokensManager = new TokensManager(loggerFactory.CreateLogger<TokensManager>(), db, provider);
-        if (!await tokensManager.InitializeAsync(tokens.Value.Tokens, cancellationTokenSource.Token).ConfigureAwait(false))
+        if (!await tokensManager.InitializeAsync(tokens.Value.Tokens, config, cancellationTokenSource.Token).ConfigureAwait(false))
         {
             logger.Error("Failed to initialize tokens manager");
             return 1;

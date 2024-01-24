@@ -7,7 +7,7 @@ namespace ArbitrageSniper.MEV.Arbitrage;
 public sealed class ArbitrageSwapData
 {
     public required IDexProtocol Dex { get; init; }
-    public required List<DexTokenPoolBase> Route { get; init; } // TODO: remove
-    public required List<CryptoToken> Path { get; init; } // TODO: remove
+    public required DexTokenPoolBase[] Route { get; init; } // TODO: remove
+    public required CryptoToken[] Path { get; init; } // TODO: remove
     public required OneSwapInfo Swap { get; init; }
 }

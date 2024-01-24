@@ -59,7 +59,7 @@ public abstract class StrategyBase
         BigInteger profit,
         CryptoToken profitToken)
     {
-        CryptoToken nativeToken = Provider.GetNativeToken(Tokens);
+        CryptoToken nativeToken = Tokens.NativeToken;
         BigInteger networkCost = gasPrice * gas;
 
         BigInteger profitInNativeTokenAmount;
@@ -266,7 +266,7 @@ public abstract class StrategyBase
             ).ConfigureAwait(false);
             if (networkCostInNativeToken >= profitInNativeToken)
             {
-                CryptoToken nativeToken = Provider.GetNativeToken(Tokens);
+                CryptoToken nativeToken = Tokens.NativeToken;
                 _logger.LogError(
                     "[Strategy] {DexName} Network cost({NetworkCost} {NativeTokenSymbol}) is higher than profit({ProfitInNativeTokenAmount} {NativeTokenSymbol2}) [Swaps({Swaps}) Gas({Gas})]",
                     swaps[0].Dex.Name,
