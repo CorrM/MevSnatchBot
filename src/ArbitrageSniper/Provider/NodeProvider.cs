@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Numerics;
 using ArbitrageSniper.Network;
 using Nethereum.Hex.HexTypes;
 using Nethereum.JsonRpc.WebSocketStreamingClient;
@@ -17,16 +18,16 @@ public sealed class NodeProvider : IDisposable
 
     private NodeProvider(string name, string httpUrl, string wsUrl, ProviderNetwork networkInfo, IAccount? account)
     {
-        httpUrl = httpUrl.Replace("{SUB_DOMAIN}", networkInfo.SubDomain)
+        string finalHttpUrl = httpUrl.Replace("{SUB_DOMAIN}", networkInfo.SubDomain)
             .Replace("{API_KEY}", networkInfo.HttpApiKey);
 
-        wsUrl = wsUrl.Replace("{SUB_DOMAIN}", networkInfo.SubDomain)
+        string finalWsUrl = wsUrl.Replace("{SUB_DOMAIN}", networkInfo.SubDomain)
             .Replace("{API_KEY}", networkInfo.WsApiKey);
 
         Name = name;
         Network = networkInfo.Network;
-        Web3Instance = account is null ? new Web3(httpUrl) : new Web3(account, httpUrl);
-        WebSocketClient = new StreamingWebSocketClient(wsUrl);
+        Web3Instance = account is null ? new Web3(finalHttpUrl) : new Web3(account, finalHttpUrl);
+        WebSocketClient = new StreamingWebSocketClient(finalWsUrl);
     }
 
     public NodeProvider(string name, string httpUrl, string wsUrl, ProviderNetwork networkInfo)
@@ -39,20 +40,10 @@ public sealed class NodeProvider : IDisposable
     {
     }
 
-    /// <summary>
-    /// Retrieves the account balance for a given Ethereum address asynchronously.
-    /// </summary>
-    /// <param name="address">The Ethereum address for which to retrieve the balance.</param>
-    /// <returns>A tuple containing the balance in Wei and the balance in Ether.</returns>
-    /// <remarks>
-    /// The balance in Wei is of type decimal, while the balance in Ether is also of type decimal.
-    /// </remarks>
-    public async Task<(decimal, decimal)> GetAccountBalanceAsync(string address)
+    public async Task<BigInteger> GetAccountBalanceAsync(string address)
     {
         HexBigInteger balance = await Web3Instance.Eth.GetBalance.SendRequestAsync(address);
-        decimal etherAmount = Web3.Convert.FromWei(balance.Value);
-
-        return ((decimal)balance.Value, etherAmount);
+        return balance.Value;
     }
 
     public async Task StartAsync()
@@ -60,17 +51,9 @@ public sealed class NodeProvider : IDisposable
         await WebSocketClient.StartAsync();
     }
 
-    private void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            // TODO: Issue https://github.com/Nethereum/Nethereum/issues/998, need 20seconds to close while eating CPU
-            //WebSocketClient.Dispose();
-        }
-    }
-
     public void Dispose()
     {
-        Dispose(true);
+        // TODO: Issue https://github.com/Nethereum/Nethereum/issues/998, need 20seconds to close while eating CPU
+        //WebSocketClient.Dispose();
     }
 }

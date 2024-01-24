@@ -9,23 +9,20 @@ namespace ArbitrageSniper.Token;
 public sealed class TokensManager
 {
     private readonly ILogger<TokensManager> _logger;
-    private readonly CacheManager _cache;
+    private readonly DatabaseManager _db;
     private readonly NodeProviderManager _provider;
     private readonly List<CryptoToken> _tokens;
-    private readonly List<CryptoToken> _startTokens;
 
     private bool _init;
 
     public IReadOnlyList<CryptoToken> Tokens => _tokens;
-    public IReadOnlyList<CryptoToken> StartTokens => _startTokens;
 
-    public TokensManager(ILogger<TokensManager> logger, CacheManager cache, NodeProviderManager provider)
+    public TokensManager(ILogger<TokensManager> logger, DatabaseManager db, NodeProviderManager provider)
     {
         _logger = logger;
-        _cache = cache;
+        _db = db;
         _provider = provider;
         _tokens = new List<CryptoToken>();
-        _startTokens = new List<CryptoToken>();
     }
 
     private async Task<(bool, CryptoToken[]?)> FetchTokensContracts(string[] tokensContracts, CancellationToken cancellationToken = default)
@@ -37,7 +34,7 @@ public sealed class TokensManager
 
             string tokenAddress = tokensContracts[i];
 
-            (string, JObject)? tokenByAddress = _cache.GetTokenByAddress(tokenAddress, _provider.Network);
+            (string, JObject)? tokenByAddress = _db.GetTokenByAddress(tokenAddress, _provider.Network);
             if (tokenByAddress is not null)
             {
                 JObject tokenNetwork = tokenByAddress.Value.Item2;
@@ -72,7 +69,7 @@ public sealed class TokensManager
                 };
                 tokens[i] = token;
 
-                _cache.AddToken(token);
+                _db.AddToken(token);
             }
             catch (Exception e)
             {
@@ -84,7 +81,7 @@ public sealed class TokensManager
         return (true, tokens);
     }
 
-    public async Task<bool> InitializeAsync(string[] tokensContracts, string[] startTokens, CancellationToken cancellationToken = default)
+    public async Task<bool> InitializeAsync(string[] tokensContracts, CancellationToken cancellationToken = default)
     {
         if (_init)
         {
@@ -103,7 +100,32 @@ public sealed class TokensManager
         }
 
         _tokens.AddRange(tokens);
-        _startTokens.AddRange(tokens.Where(t => startTokens.Contains(t.Address)));
         return true;
+    }
+
+    public CryptoToken? GetBySymbol(string symbol)
+    {
+        foreach (CryptoToken token in _tokens)
+        {
+            if (token.Symbol == symbol)
+            {
+                return token;
+            }
+        }
+
+        return null;
+    }
+
+    public CryptoToken? GetByAddress(string address)
+    {
+        foreach (CryptoToken token in _tokens)
+        {
+            if (token.Address == address)
+            {
+                return token;
+            }
+        }
+
+        return null;
     }
 }

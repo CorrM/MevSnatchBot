@@ -22,7 +22,6 @@
     <ItemGroup>
         <ProjectReference Include="..\ArbitrageSniper.Protocol.UniswapV2\ArbitrageSniper.Protocol.UniswapV2.csproj"/>
         <ProjectReference Include="..\ArbitrageSniper.Protocol.UniswapV3\ArbitrageSniper.Protocol.UniswapV3.csproj"/>
-        <ProjectReference Include="..\ArbitrageSniper.Strategies\ArbitrageSniper.Strategies.csproj"/>
     </ItemGroup>
 
 </Project>

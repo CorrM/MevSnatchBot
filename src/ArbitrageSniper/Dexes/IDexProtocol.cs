@@ -1,20 +1,37 @@
 ﻿using System.Numerics;
 using ArbitrageSniper.Cache;
 using ArbitrageSniper.Contracts.BalancerFlashLoanRecipient.ContractDefinition;
-using ArbitrageSniper.Network;
-using ArbitrageSniper.Provider;
 using ArbitrageSniper.Token;
 
 namespace ArbitrageSniper.Dexes;
 
-public interface IDexProtocol
+public interface IDexProtocol : IAsyncDisposable
 {
     string Name { get; }
-    CryptoNetwork[] SupportedNetworks { get; }
-    DexProtocolType ProtocolType { get; }
-    NodeProviderManager Provider { get; }
-    IReadOnlyList<DexTokenPoolBase> TokenPools { get; }
+    DexProtocolType Protocol { get; }
+    IReadOnlyList<DexTokenPoolBase> Pools { get; }
 
+    /// <summary>
+    /// Initialize the protocol
+    /// </summary>
+    /// <param name="db">the database manager</param>
+    /// <param name="tokensManager">the tokens manager</param>
+    /// <returns>true if the protocol was initialized</returns>
+    Task<bool> InitializeAsync(DatabaseManager db, TokensManager tokensManager);
+
+    /// <summary>
+    /// Retrieves the token pool for the given pair of crypto tokens.
+    /// </summary>
+    /// <param name="tokenA">The first crypto token.</param>
+    /// <param name="tokenB">The second crypto token.</param>
+    /// <returns>Token pair/pool if found. Otherwise null</returns>
+    DexTokenPoolBase? GetPool(CryptoToken tokenA, CryptoToken tokenB);
+
+    /// <summary>
+    /// Retrieves the token pool for the given pair of crypto tokens.
+    /// </summary>
+    /// <param name="pool">The pool whose reserves are to be retrieved</param>
+    /// <returns>Reserves of the pool</returns>
     Task<(BigInteger Reserve0, BigInteger Reserve1)> GetReservesAsync(DexTokenPoolBase pool);
 
     /// <summary>
@@ -54,68 +71,19 @@ public interface IDexProtocol
     BigInteger GetAmountOutByCustomReserves(BigInteger amountIn, BigInteger reserveIn, BigInteger reserveOut);
 
     /// <summary>
-    /// Get price impact percentage
+    /// Gets swap fee for given pool
     /// </summary>
-    /// <param name="amount">Amount you will add to the pool</param>
-    /// <param name="tokenIn">Token you will add</param>
-    /// <param name="pool">Pool where you will add</param>
-    /// <returns>Price impact</returns>
-    Task<decimal> GetPriceImpactPercentageAsync(BigInteger amount, CryptoToken tokenIn, DexTokenPoolBase pool);
+    /// <param name="pool">The pool for which to retrieve the swap fee.</param>
+    /// <returns>The swap fee for the given `pool`.</returns>
+    DexProtocolFee GetSwapFee(DexTokenPoolBase pool);
 
     /// <summary>
-    /// Get price impact percentage
+    /// Updates the pools
     /// </summary>
-    /// <param name="count">Count you will add to the pool</param>
-    /// <param name="tokenIn">Token you will add</param>
-    /// <param name="pool">Pool where you will add</param>
-    /// <returns>Price impact</returns>
-    Task<decimal> GetPriceImpactPercentageAsync(decimal count, CryptoToken tokenIn, DexTokenPoolBase pool);
-
-    Task<BigInteger> GetMaxAmountOfPriceImpactPercentageAsync(decimal priceImpact, CryptoToken tokenIn, DexTokenPoolBase pool);
-
-    /// <summary>
-    /// Gets swap fee percentage for given <paramref name="tokenA"/> and <paramref name="tokenB"/> pair/pool
-    /// </summary>
-    /// <returns>Swap fee percentage</returns>
-    decimal GetSwapFeePercentage(CryptoToken tokenA, CryptoToken tokenB);
-
-    /// <summary>
-    /// Gets swap fee denominator and numerator for given pool
-    /// </summary>
-    /// <returns>Swap fee denominator and numerator</returns>
-    (int Numerator, int Denominator) GetSwapFeeNumeratorAndDenominator(DexTokenPoolBase pool);
-
-    /// <summary>
-    /// Gets swap fee in hundredths of bip for given <paramref name="tokenA"/> and <paramref name="tokenB"/> pair/pool
-    /// </summary>
-    /// <returns>Swap fee in hundredths of bip</returns>
-    uint GetSwapFeeInHundredthsOfBip(CryptoToken tokenA, CryptoToken tokenB);
-
-    decimal CalculateSwapFees(decimal count, CryptoToken amountToken, CryptoToken tokenToGetPairOrPool);
-
-    BigInteger CalculateSwapFees(BigInteger amount, CryptoToken amountToken, CryptoToken tokenToGetPairOrPool);
+    /// <param name="cancellationToken">Cancellation token</param>
+    Task UpdatePoolsAsync(CancellationToken cancellationToken = default);
 
     OneSwapInfo MakeSwapInfo(DexTokenPathItem[] path, BigInteger amountIn, BigInteger amountOut);
 
-    Task<bool> InitializeAsync(CacheManager cache, IReadOnlyList<CryptoToken> tokens);
-
-    Task<bool> StartAsync();
-
-    Task UpdatePoolsAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Gets token pair/pool
-    /// </summary>
-    /// <returns>Token pair/pool if found. Otherwise null</returns>
-    DexTokenPoolBase? GetTokenPool(string pairTokenContract);
-
-    /// <summary>
-    /// Gets token pair/pool
-    /// </summary>
-    /// <returns>Token pair/pool if found. Otherwise null</returns>
-    DexTokenPoolBase? GetTokenPool(CryptoToken tokenA, CryptoToken tokenB);
-
     IObservable<CryptoTokenSwapEvent> GetOnSwapObservable();
-
-    ValueTask DisposeAsync();
 }

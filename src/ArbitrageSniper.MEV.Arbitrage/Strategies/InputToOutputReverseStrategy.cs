@@ -170,7 +170,7 @@ public sealed class InputToOutputReverseStrategy : StrategyBase
     {
         IDexProtocol[] dexToCheck = dexes /*.Where(d => opportunity.Dex != d)*/ // Don't exclude the opportunity dex
             // Check if the dex has the pair, that's important as the dex may not support the token pair, that will case GetAmountsOutAsync to throw
-            .Where(d => d.GetTokenPool(opportunity.TokenA, opportunity.TokenB) is not null)
+            .Where(d => d.GetPool(opportunity.TokenA, opportunity.TokenB) is not null)
             .ToArray();
 
         if (dexToCheck.Length == 0)
@@ -178,7 +178,7 @@ public sealed class InputToOutputReverseStrategy : StrategyBase
             return null;
         }
 
-        List<DexTokenPoolBase> pools = dexToCheck.SelectMany(d => d.TokenPools).ToList();
+        List<DexTokenPoolBase> pools = dexToCheck.SelectMany(d => d.Pools).ToList();
         var arbitrageFinder = new ArbitrageFinder(pools);
         var ret = new List<ArbitrageOpportunityData>();
 

@@ -43,7 +43,7 @@ public abstract class DexTokenPoolBase
         return (inputToken, outputToken);
     }
 
-    public async Task<(decimal Price0InTermsOf1, decimal Price1InTermsOf0)> GetPriceInTermsOfEachOtherAsync()
+    public (decimal Price0InTermsOf1, decimal Price1InTermsOf0) GetPriceInTermsOfEachOtherAsync()
     {
         // https://ethereum.stackexchange.com/a/155888/129305
 
@@ -66,13 +66,6 @@ public abstract class DexTokenPoolBase
 
     public void UpdateReserve(BigInteger reserve0, BigInteger reserve1)
     {
-        Reserve0 = reserve0;
-        Reserve1 = reserve1;
-    }
-
-    public async Task UpdateReserveAsync()
-    {
-        (BigInteger reserve0, BigInteger reserve1) = await Dex.GetReservesAsync(this).ConfigureAwait(false);
         Reserve0 = reserve0;
         Reserve1 = reserve1;
     }

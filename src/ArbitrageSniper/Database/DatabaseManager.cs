@@ -25,13 +25,13 @@ public static class CacheManagerConstants
     public const string POOL_TOKEN1_ADDRESS_KEY = "token1";
 }
 
-public sealed class CacheManager : IDisposable
+public sealed class DatabaseManager : IDisposable
 {
     private readonly object _lock;
     private readonly string _filePath;
     private JObject _cacheObject;
 
-    public CacheManager(string filePath)
+    public DatabaseManager(string filePath)
     {
         _lock = new object();
         _filePath = filePath;

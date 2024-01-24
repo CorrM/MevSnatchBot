@@ -12,7 +12,7 @@ namespace ArbitrageSniper;
 public sealed class ArbitrageManager : IAsyncDisposable
 {
     private readonly ILogger _logger;
-    private readonly CacheManager _cache;
+    private readonly DatabaseManager _database;
     private readonly TokensManager _tokensManager;
     private readonly IReadOnlyList<IDexProtocol> _dexes;
     private readonly List<IDisposable> _dexesEventsSubscriptions;
@@ -21,10 +21,10 @@ public sealed class ArbitrageManager : IAsyncDisposable
     private bool _init;
     private bool _running;
 
-    public ArbitrageManager(ILogger<ArbitrageManager> logger, CacheManager cache, TokensManager tokensManager, IReadOnlyList<IDexProtocol> dexes)
+    public ArbitrageManager(ILogger<ArbitrageManager> logger, DatabaseManager db, TokensManager tokensManager, IReadOnlyList<IDexProtocol> dexes)
     {
         _logger = logger;
-        _cache = cache;
+        _database = db;
         _tokensManager = tokensManager;
         _dexes = dexes;
         _dexesEventsSubscriptions = new List<IDisposable>();
@@ -139,7 +139,7 @@ public sealed class ArbitrageManager : IAsyncDisposable
             {
                 try
                 {
-                    if (!await dex.InitializeAsync(_cache, tokens).ConfigureAwait(false))
+                    if (!await dex.InitializeAsync(_database, tokens).ConfigureAwait(false))
                     {
                         _logger.LogError("[{DexName,-15}] Failed to initialize", dex.Name);
                         result.Add(false);
@@ -196,7 +196,7 @@ public sealed class ArbitrageManager : IAsyncDisposable
         _logger.LogInformation("Subscribing to dexes events");
         await SubscribeToDexesEventsAsync().ConfigureAwait(false);
 
-        _cache.Save();
+        _database.Save();
         return true;
     }
 

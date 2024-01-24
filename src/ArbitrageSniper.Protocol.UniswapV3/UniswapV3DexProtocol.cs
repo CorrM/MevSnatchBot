@@ -35,7 +35,7 @@ public sealed class UniswapV3DexProtocol : DexProtocolBase<UniswapV3TokenPool>
     public override DexProtocolType ProtocolType { get; }
 
     public UniswapV3DexProtocol(ILogger logger, ConfigDex configDex, NodeProviderManager provider)
-        : base(logger, configDex, provider)
+        : base(configDex, provider)
     {
         _logger = logger;
 
@@ -230,7 +230,7 @@ public sealed class UniswapV3DexProtocol : DexProtocolBase<UniswapV3TokenPool>
     {
         var subscriptions = new List<DexSubscription>();
 
-        foreach (UniswapV3TokenPool tokensPairContractAddress in TokenPools)
+        foreach (UniswapV3TokenPool tokensPairContractAddress in Pools)
         {
             await SubscribeAsync<Pool.SwapEventDTO>(subscriptions, tokensPairContractAddress, OnSwapEvent).ConfigureAwait(false);
             await SubscribeAsync<Pool.CollectEventDTO>(subscriptions, tokensPairContractAddress, OnCollectEvent).ConfigureAwait(false);
@@ -242,7 +242,7 @@ public sealed class UniswapV3DexProtocol : DexProtocolBase<UniswapV3TokenPool>
         return subscriptions;
     }
 
-    protected override async Task<List<UniswapV3TokenPool>> InitTokenPools(CacheManager cache, (string, string)[] pairs, IReadOnlyList<CryptoToken> tokens)
+    protected override async Task<List<UniswapV3TokenPool>> InitTokenPools(DatabaseManager db, (string, string)[] pairs, IReadOnlyList<CryptoToken> tokens)
     {
         var tokenPains = new List<UniswapV3TokenPool>(pairs.Length);
         foreach ((string tokenAAddress, string tokenBAddress) in pairs)
@@ -251,7 +251,7 @@ public sealed class UniswapV3DexProtocol : DexProtocolBase<UniswapV3TokenPool>
             CryptoToken tokenB = tokens.First(t => t.Address == tokenBAddress);
 
             UniswapV3TokenPool tokenPair;
-            JObject? jObject = cache.GetPool(Name, Provider.Network, tokenAAddress, tokenBAddress);
+            JObject? jObject = db.GetPool(Name, Provider.Network, tokenAAddress, tokenBAddress);
             if (jObject is not null)
             {
                 if (jObject[CacheManagerConstants.POOL_ADDRESS_KEY].Value<string>() == AddressUtil.ZERO_ADDRESS)
@@ -279,7 +279,7 @@ public sealed class UniswapV3DexProtocol : DexProtocolBase<UniswapV3TokenPool>
                         tokenB.Symbol
                     );
 
-                    cache.AddNotfoundPool(this, Provider.Network, tokenA, tokenB);
+                    db.AddNotfoundPool(this, Provider.Network, tokenA, tokenB);
                     continue;
                 }
 
@@ -322,7 +322,7 @@ public sealed class UniswapV3DexProtocol : DexProtocolBase<UniswapV3TokenPool>
                     FeeInHundredthsOfBip = pairTokenContractInfo.Value.Fee,
                 };
 
-                cache.AddPool(this,
+                db.AddPool(this,
                     tokenPair,
                     new Dictionary<string, string>()
                     {
@@ -353,7 +353,7 @@ public sealed class UniswapV3DexProtocol : DexProtocolBase<UniswapV3TokenPool>
     public override async Task<(BigInteger Reserve0, BigInteger Reserve1)> GetReservesAsync(DexTokenPoolBase pool)
     {
         // https://ethereum.stackexchange.com/a/128878/129305
-        DexTokenPoolBase? tokenPair = TokenPools.FirstOrDefault(t => t == pool);
+        DexTokenPoolBase? tokenPair = Pools.FirstOrDefault(t => t == pool);
         if (tokenPair is null)
         {
             throw new InvalidOperationException("Token pair not found");
@@ -478,17 +478,6 @@ public sealed class UniswapV3DexProtocol : DexProtocolBase<UniswapV3TokenPool>
         throw new NotImplementedException();
     }
 
-    public override decimal CalculateSwapFees(decimal count, CryptoToken amountToken, CryptoToken tokenToGetPairOrPool)
-    {
-        UniswapV3TokenPool? tokenPair = GetTokenPair(amountToken, tokenToGetPairOrPool);
-        if (tokenPair is null)
-        {
-            throw new InvalidOperationException("Token pair not found");
-        }
-
-        return count * (tokenPair.FeePercentage / 100);
-    }
-
     public override OneSwapInfo MakeSwapInfo(DexTokenPathItem[] path, BigInteger amountIn, BigInteger amountOut)
     {
         (CryptoToken gg, uint FeeInHundredthsOfBip)[] path2 = path
@@ -510,7 +499,7 @@ public sealed class UniswapV3DexProtocol : DexProtocolBase<UniswapV3TokenPool>
 
     public override async Task UpdatePoolsAsync(CancellationToken cancellationToken = default)
     {
-        await TokenPools.ParallelForEachAsync(
+        await Pools.ParallelForEachAsync(
             async pair =>
             {
                 (BigInteger reserve0, BigInteger reserve1) = await GetReservesAsync(pair).ConfigureAwait(false);

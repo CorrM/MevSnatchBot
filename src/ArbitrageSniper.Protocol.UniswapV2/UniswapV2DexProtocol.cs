@@ -4,7 +4,6 @@ using ArbitrageSniper.Contracts.BalancerFlashLoanRecipient.ContractDefinition;
 using ArbitrageSniper.Dexes;
 using ArbitrageSniper.Provider;
 using ArbitrageSniper.Token;
-using Dasync.Collections;
 using Microsoft.Extensions.Logging;
 using Nethereum.Contracts.ContractHandlers;
 using Nethereum.RPC.Eth.DTOs;
@@ -16,37 +15,41 @@ namespace ArbitrageSniper.Protocol.UniswapV2;
 public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
 {
     private readonly ILogger _logger;
-    private readonly decimal _swapFeePercentage;
-    private readonly decimal _swapFee;
-    private readonly int _feeDenominator;
-    private readonly int _feeNumerator;
+    private readonly DexProtocolFee _protocolFee;
     private readonly string _factoryContract;
     private readonly string _routerContract;
 
-    public override DexProtocolType ProtocolType { get; }
-
     public UniswapV2DexProtocol(ILogger logger, ConfigDex configDex, NodeProviderManager provider, decimal swapFeePercentage)
-        : base(logger, configDex, provider)
+        : base(configDex.Name, DexProtocolType.UniswapV2, provider)
     {
         _logger = logger;
-        _swapFeePercentage = swapFeePercentage;
-        _swapFee = swapFeePercentage / 100m;
 
-        if (_swapFee > 1m)
+        switch (swapFeePercentage)
         {
-            throw new ArgumentOutOfRangeException(nameof(swapFeePercentage), "Swap fee percentage must be less than 100%");
+            case <= 0:
+                throw new ArgumentOutOfRangeException(nameof(swapFeePercentage), "Swap fee percentage must be greater than 0%");
+
+            case >= 100:
+                throw new ArgumentOutOfRangeException(nameof(swapFeePercentage), "Swap fee percentage must be less than 100%");
         }
 
-        decimal x = 1 - _swapFee;
+        decimal swapFee = swapFeePercentage / 100m;
+        decimal x = 1 - swapFee;
         int decimalPlaces = BitConverter.GetBytes(decimal.GetBits(x)[3])[2];
-        _feeDenominator = (int)Math.Pow(10, decimalPlaces);
-        _feeNumerator = (int)(x * _feeDenominator);
+        int feeDenominator = (int)Math.Pow(10, decimalPlaces);
+        int feeNumerator = (int)(x * feeDenominator);
+
+        _protocolFee = new DexProtocolFee()
+        {
+            Percentage = swapFeePercentage,
+            Bips = (int)(swapFeePercentage * 10_000),
+            Denominator = feeDenominator,
+            Numerator = feeNumerator,
+        };
 
         ConfigDexNetwork configDexNetwork = configDex.Networks.First(n => n.Name == provider.Network.ToString("G"));
         _factoryContract = configDexNetwork.Options["factory"];
         _routerContract = configDexNetwork.Options["router"];
-
-        ProtocolType = DexProtocolType.UniswapV2;
     }
 
     private void LogSwapEvent(CryptoTokenSwapEvent swapEvent, BigInteger amount0In, BigInteger amount0Out, BigInteger amount1In, BigInteger amount1Out)
@@ -101,15 +104,16 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
         }
     }
 
-    private void OnSwapEvent(Pair.SwapEventDTO ev, FilterLog log, DexTokenPoolBase pool)
+    private async Task UpdatePoolFromEvent(UniswapV2TokenPair pool)
     {
-        // Update reserves
-        _ = GetReservesAsync(pool).ContinueWith(async r =>
-            {
-                (BigInteger reserve0, BigInteger reserve1) = await r.ConfigureAwait(false);
-                pool.UpdateReserve(reserve0, reserve1);
-            }
-        );
+        (BigInteger reserve0, BigInteger reserve1) = await GetReservesAsync(pool);
+        pool.UpdateReserve(reserve0, reserve1);
+    }
+
+    private void OnSwapEvent(Pair.SwapEventDTO ev, FilterLog log, UniswapV2TokenPair pool)
+    {
+        // Update pool
+        _ = UpdatePoolFromEvent(pool).ConfigureAwait(false);
 
         TokenSwapDirection direction;
         if (ev.Amount0In != 0 && ev.Amount1In == 0)
@@ -158,74 +162,59 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
         OnSwap.OnNext(tokenSwapEvent);
     }
 
-    private void OnSyncEvent(Pair.SyncEventDTO ev, FilterLog log, DexTokenPoolBase pool)
+    private void OnSyncEvent(Pair.SyncEventDTO ev, FilterLog log, UniswapV2TokenPair pool)
     {
-        // Update reserves
-        _ = GetReservesAsync(pool).ContinueWith(async r =>
-            {
-                (BigInteger reserve0, BigInteger reserve1) = await r.ConfigureAwait(false);
-                pool.UpdateReserve(reserve0, reserve1);
-            }
-        );
+        // Update pool
+        _ = UpdatePoolFromEvent(pool).ConfigureAwait(false);
     }
 
-    private void OnMintEvent(Pair.MintEventDTO ev, FilterLog log, DexTokenPoolBase pool)
+    private void OnMintEvent(Pair.MintEventDTO ev, FilterLog log, UniswapV2TokenPair pool)
     {
-        // Update reserves
-        _ = GetReservesAsync(pool).ContinueWith(async r =>
-            {
-                (BigInteger reserve0, BigInteger reserve1) = await r.ConfigureAwait(false);
-                pool.UpdateReserve(reserve0, reserve1);
-            }
-        );
+        // Update pool
+        _ = UpdatePoolFromEvent(pool).ConfigureAwait(false);
     }
 
-    private void OnBurnEvent(Pair.BurnEventDTO ev, FilterLog log, DexTokenPoolBase pool)
+    private void OnBurnEvent(Pair.BurnEventDTO ev, FilterLog log, UniswapV2TokenPair pool)
     {
-        // Update reserves
-        _ = GetReservesAsync(pool).ContinueWith(async r =>
-            {
-                (BigInteger reserve0, BigInteger reserve1) = await r.ConfigureAwait(false);
-                pool.UpdateReserve(reserve0, reserve1);
-            }
-        );
+        // Update pool
+        _ = UpdatePoolFromEvent(pool).ConfigureAwait(false);
     }
 
-    private async Task<string?> GetTokenPairContractAsync(string tokenA, string tokenB)
+    private async Task<string> GetToken0Async(string poolAddress)
+    {
+        NodeProvider p = Provider.GetNextProvider();
+
+        ContractHandler tokenPairContractHandler = p.Web3Instance.Eth.GetContractHandler(poolAddress);
+        return await tokenPairContractHandler.QueryAsync<Pair.Token0Function, string>(new Pair.Token0Function());
+    }
+
+    private async Task<string> GetToken1Async(string poolAddress)
+    {
+        NodeProvider p = Provider.GetNextProvider();
+
+        ContractHandler tokenPairContractHandler = p.Web3Instance.Eth.GetContractHandler(poolAddress);
+        return await tokenPairContractHandler.QueryAsync<Pair.Token1Function, string>(new Pair.Token1Function());
+    }
+
+    private async Task<string?> GetTokenPairContractAsync(CryptoToken tokenA, CryptoToken tokenB)
     {
         NodeProvider p = Provider.GetNextProvider();
         ContractHandler factoryContractHandler = p.Web3Instance.Eth.GetContractHandler(_factoryContract);
 
         var getPairFunction = new Factory.GetPairFunction()
         {
-            TokenA = tokenA,
-            TokenB = tokenB
+            TokenA = tokenA.Address,
+            TokenB = tokenB.Address
         };
 
         return await factoryContractHandler.QueryAsync<Factory.GetPairFunction, string>(getPairFunction);
     }
 
-    private async Task<string?> GetToken0Async(string tokenPairAddress)
-    {
-        NodeProvider p = Provider.GetNextProvider();
-
-        ContractHandler tokenPairContractHandler = p.Web3Instance.Eth.GetContractHandler(tokenPairAddress);
-        return await tokenPairContractHandler.QueryAsync<Pair.Token0Function, string>(new Pair.Token0Function());
-    }
-
-    private async Task<string?> GetToken1Async(string tokenPairAddress)
-    {
-        NodeProvider p = Provider.GetNextProvider();
-
-        ContractHandler tokenPairContractHandler = p.Web3Instance.Eth.GetContractHandler(tokenPairAddress);
-        return await tokenPairContractHandler.QueryAsync<Pair.Token1Function, string>(new Pair.Token1Function());
-    }
-
-    protected override async Task<IEnumerable<DexSubscription>> SubscribeToEventAsync()
+    protected override async Task<List<DexSubscription>> SubscribeToEventAsync()
     {
         var subscriptions = new List<DexSubscription>();
 
-        foreach (UniswapV2TokenPair pool in TokenPools)
+        foreach (UniswapV2TokenPair pool in Pools)
         {
             await SubscribeAsync<Pair.SwapEventDTO>(subscriptions, pool, OnSwapEvent).ConfigureAwait(false);
             await SubscribeAsync<Pair.SyncEventDTO>(subscriptions, pool, OnSyncEvent).ConfigureAwait(false);
@@ -236,21 +225,13 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
         return subscriptions;
     }
 
-    protected override Task<bool> OnInitializeAsync()
-    {
-        return Task.FromResult(true);
-    }
-
-    protected override async Task<List<UniswapV2TokenPair>> InitTokenPools(CacheManager cache, (string, string)[] pairs, IReadOnlyList<CryptoToken> tokens)
+    protected override async Task<List<UniswapV2TokenPair>> InitTokenPools(DatabaseManager db, TokensManager tokensManager, (CryptoToken, CryptoToken)[] pairs)
     {
         var tokenPains = new List<UniswapV2TokenPair>(pairs.Length);
-        foreach ((string tokenAAddress, string tokenBAddress) in pairs)
+        foreach ((CryptoToken tokenA, CryptoToken tokenB) in pairs)
         {
-            CryptoToken tokenA = tokens.First(t => t.Address == tokenAAddress);
-            CryptoToken tokenB = tokens.First(t => t.Address == tokenBAddress);
-
             UniswapV2TokenPair tokenPair;
-            JObject? jObject = cache.GetPool(Name, Provider.Network, tokenAAddress, tokenBAddress);
+            JObject? jObject = db.GetPool(Name, Provider.Network, tokenA.Address, tokenB.Address);
             if (jObject is not null)
             {
                 if (jObject[CacheManagerConstants.POOL_ADDRESS_KEY].Value<string>() == AddressUtil.ZERO_ADDRESS)
@@ -268,7 +249,7 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
             }
             else
             {
-                string? pairTokenContract = await GetTokenPairContractAsync(tokenAAddress, tokenBAddress).ConfigureAwait(false);
+                string? pairTokenContract = await GetTokenPairContractAsync(tokenA, tokenB).ConfigureAwait(false);
                 if (pairTokenContract is null or AddressUtil.ZERO_ADDRESS)
                 {
                     _logger.LogWarning("[{DexName,-15}] Pair [{Token0,-8}-{Token1,8}] not found",
@@ -277,45 +258,21 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
                         tokenB.Symbol
                     );
 
-                    cache.AddNotfoundPool(this, Provider.Network, tokenA, tokenB);
+                    db.AddNotfoundPool(this, Provider.Network, tokenA, tokenB);
                     continue;
                 }
 
-                string? token0Address = await GetToken0Async(pairTokenContract);
-                string? token1Address = await GetToken1Async(pairTokenContract);
-
-                if (string.IsNullOrWhiteSpace(token0Address))
-                {
-                    throw new InvalidOperationException("Failed to get token0 address");
-                }
-
-                if (string.IsNullOrWhiteSpace(token1Address))
-                {
-                    throw new InvalidOperationException("Failed to get token1 address");
-                }
-
-                CryptoToken? token0 = tokens.FirstOrDefault(t => t.Address == token0Address);
-                if (token0 is null)
-                {
-                    throw new InvalidOperationException("Failed to find token0");
-                }
-
-                CryptoToken? token1 = tokens.FirstOrDefault(t => t.Address == token1Address);
-                if (token1 is null)
-                {
-                    throw new InvalidOperationException("Failed to find token1");
-                }
-
+                string token0Address = await GetToken0Async(pairTokenContract);
                 tokenPair = new UniswapV2TokenPair()
                 {
                     ContractAddress = pairTokenContract,
                     Dex = this,
                     Network = Provider.Network,
-                    Token0 = token0,
-                    Token1 = token1
+                    Token0 = tokenA.Address == token0Address ? tokenA : tokenB,
+                    Token1 = tokenA.Address == token0Address ? tokenB : tokenA
                 };
 
-                cache.AddPool(this, tokenPair, null);
+                db.AddPool(this, tokenPair, null);
             }
 
             tokenPains.Add(tokenPair);
@@ -330,7 +287,7 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
         return tokenPains;
     }
 
-    public override async Task<(BigInteger Reserve0, BigInteger Reserve1)> GetReservesAsync(DexTokenPoolBase pool)
+    public override async Task<(BigInteger Reserve0, BigInteger Reserve1)> GetReservesAsync(UniswapV2TokenPair pool)
     {
         NodeProvider p = Provider.GetNextProvider();
 
@@ -356,29 +313,29 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
         return amounts[1];
     }
 
-    public override async Task<BigInteger> GetAmountsOutAsync(BigInteger amountIn, CryptoToken tokenIn, CryptoToken tokenOut)
+    public override Task<BigInteger> GetAmountsOutAsync(BigInteger amountIn, CryptoToken tokenIn, CryptoToken tokenOut)
     {
         if (amountIn == 0)
         {
             throw new ArgumentException("AmountIn must be greater than 0", nameof(amountIn));
         }
 
-        UniswapV2TokenPair? tokenPair = GetTokenPair(tokenIn, tokenOut);
+        UniswapV2TokenPair? tokenPair = GetPool(tokenIn, tokenOut);
         if (tokenPair is null)
         {
-            throw new InvalidOperationException("Token pair not found");
+            throw new InvalidOperationException($"Token pair not found for tokenIn: {tokenIn.Symbol} tokenOut: {tokenOut.Symbol}");
         }
 
         BigRational reserveIn = tokenPair.Token0 == tokenIn ? tokenPair.Reserve0 : tokenPair.Reserve1;
         BigRational reserveOut = tokenPair.Token0 == tokenOut ? tokenPair.Reserve0 : tokenPair.Reserve1;
-        BigRational amountOut = reserveOut * amountIn * _feeNumerator / (reserveIn * _feeDenominator + amountIn * _feeNumerator);
+        BigRational amountOut = reserveOut * amountIn * _protocolFee.Numerator / (reserveIn * _protocolFee.Denominator + amountIn * _protocolFee.Numerator);
 
         if (amountOut == 0)
         {
             throw new InvalidOperationException("Amount out is zero, Use BigRational instead maybe fix the problem");
         }
 
-        return (BigInteger)amountOut;
+        return Task.FromResult((BigInteger)amountOut);
 
         /*
         NodeProvider p = Provider.GetNextProvider();
@@ -402,58 +359,15 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
             throw new ArgumentException("Invalid amountIn or reserveIn or reserveOut");
         }
 
-        return _feeNumerator * amountIn * reserveOut / (_feeDenominator * reserveIn + _feeNumerator * amountIn);
+        return _protocolFee.Numerator
+               * amountIn
+               * reserveOut
+               / (_protocolFee.Denominator * reserveIn + _protocolFee.Numerator * amountIn);
     }
 
-    public override async Task<decimal> GetPriceImpactPercentageAsync(BigInteger amount, CryptoToken tokenIn, DexTokenPoolBase pool)
+    public override DexProtocolFee GetSwapFee(UniswapV2TokenPair pool)
     {
-        // https://ethereum.stackexchange.com/questions/102063/understand-price-impact-and-liquidity-in-pancakeswap
-        UniswapV2TokenPair? tokenPair = GetTokenPair(pool.ContractAddress);
-        if (tokenPair is null)
-        {
-            throw new InvalidOperationException("Token pair not found");
-        }
-
-        (BigInteger reserve0, BigInteger reserve1) = await GetReservesAsync(tokenPair).ConfigureAwait(false);
-        BigInteger reserve = tokenPair.Token0 == tokenIn ? reserve0 : reserve1;
-
-        decimal fee = GetSwapFeePercentage(tokenPair.Token0, tokenPair.Token1) / 100;
-        decimal amountIn = (decimal)amount * (1 - fee);
-        decimal priceImpactTrade = amountIn / ((decimal)reserve + amountIn);
-
-        return decimal.Round(priceImpactTrade * 100, 3);
-    }
-
-    public override async Task<BigInteger> GetMaxAmountOfPriceImpactPercentageAsync(decimal priceImpact, CryptoToken tokenIn, DexTokenPoolBase pool)
-    {
-        UniswapV2TokenPair? tokenPair = GetTokenPair(pool.ContractAddress);
-        if (tokenPair is null)
-        {
-            throw new InvalidOperationException("Token pair not found");
-        }
-
-        (BigInteger reserve0, BigInteger reserve1) = await GetReservesAsync(tokenPair).ConfigureAwait(false);
-        BigInteger reserve = tokenPair.Token0 == tokenIn ? reserve0 : reserve1;
-
-        decimal fee = GetSwapFeePercentage(tokenPair.Token0, tokenPair.Token1) / 100;
-        decimal maxPriceImpact = priceImpact / 100;
-
-        return new BigInteger((decimal)reserve * maxPriceImpact / ((1 - maxPriceImpact) * (1 - fee)));
-    }
-
-    public override decimal GetSwapFeePercentage(CryptoToken tokenA, CryptoToken tokenB)
-    {
-        return _swapFeePercentage;
-    }
-
-    public override (int Numerator, int Denominator) GetSwapFeeNumeratorAndDenominator(DexTokenPoolBase pool)
-    {
-        return (_feeNumerator, _feeDenominator);
-    }
-
-    public override decimal CalculateSwapFees(decimal count, CryptoToken amountToken, CryptoToken tokenToGetPairOrPool)
-    {
-        return count * _swapFee;
+        return _protocolFee;
     }
 
     public override OneSwapInfo MakeSwapInfo(DexTokenPathItem[] path, BigInteger amountIn, BigInteger amountOut)
@@ -477,24 +391,36 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
             DateTime.Now.AddSeconds(1200)
         );
     }
-
-    public override async Task UpdatePoolsAsync(CancellationToken cancellationToken = default)
-    {
-        /* Batch update will make node provider to spam http 449 too many requests */
-        //Dictionary<DexTokenPool, Pair.GetReservesOutputDTO> result = await UpdatePoolsAsync<Pair.GetReservesFunction, Pair.GetReservesOutputDTO>().ConfigureAwait(false);
-        //foreach ((DexTokenPool pool, Pair.GetReservesOutputDTO reserve) in result)
-        //{
-        //    pool.UpdateReserve(reserve.Reserve0, reserve.Reserve1);
-        //}
-
-        await TokenPools.ParallelForEachAsync(
-            async pair =>
-            {
-                (BigInteger reserve0, BigInteger reserve1) = await GetReservesAsync(pair).ConfigureAwait(false);
-                pair.UpdateReserve(reserve0, reserve1);
-            },
-            Provider.ProvidersCount,
-            cancellationToken
-        ).ConfigureAwait(false);
-    }
 }
+
+/*
+    public override async Task<decimal> GetPriceImpactPercentageAsync(BigInteger amount, CryptoToken tokenIn, UniswapV2TokenPair pool)
+    {
+        // https://ethereum.stackexchange.com/questions/102063/understand-price-impact-and-liquidity-in-pancakeswap
+        (BigInteger reserve0, BigInteger reserve1) = await GetReservesAsync(pool).ConfigureAwait(false);
+        BigInteger reserve = pool.Token0 == tokenIn ? reserve0 : reserve1;
+
+        decimal fee = GetSwapFeePercentage(pool.Token0, pool.Token1) / 100;
+        decimal amountIn = (decimal)amount * (1 - fee);
+        decimal priceImpactTrade = amountIn / ((decimal)reserve + amountIn);
+
+        return decimal.Round(priceImpactTrade * 100, 3);
+    }
+
+    public override async Task<BigInteger> GetMaxAmountOfPriceImpactPercentageAsync(decimal priceImpact, CryptoToken tokenIn, DexTokenPoolBase pool)
+    {
+        UniswapV2TokenPair? tokenPair = GetTokenPair(pool.ContractAddress);
+        if (tokenPair is null)
+        {
+            throw new InvalidOperationException("Token pair not found");
+        }
+
+        (BigInteger reserve0, BigInteger reserve1) = await GetReservesAsync(tokenPair).ConfigureAwait(false);
+        BigInteger reserve = tokenPair.Token0 == tokenIn ? reserve0 : reserve1;
+
+        decimal fee = GetSwapFeePercentage(tokenPair.Token0, tokenPair.Token1) / 100;
+        decimal maxPriceImpact = priceImpact / 100;
+
+        return new BigInteger((decimal)reserve * maxPriceImpact / ((1 - maxPriceImpact) * (1 - fee)));
+    }
+ */

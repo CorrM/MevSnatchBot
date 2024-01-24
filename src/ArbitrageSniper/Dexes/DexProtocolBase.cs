@@ -4,10 +4,8 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using ArbitrageSniper.Cache;
 using ArbitrageSniper.Contracts.BalancerFlashLoanRecipient.ContractDefinition;
-using ArbitrageSniper.Network;
 using ArbitrageSniper.Provider;
 using ArbitrageSniper.Token;
-using Microsoft.Extensions.Logging;
 using Nethereum.ABI.FunctionEncoding.Attributes;
 using Nethereum.Contracts;
 using Nethereum.Contracts.CQS;
@@ -20,87 +18,35 @@ using Nethereum.RPC.Reactive.Eth.Subscriptions;
 namespace ArbitrageSniper.Dexes;
 
 [DebuggerDisplay("{Name}")]
-public abstract class DexProtocolBase<TPool> : IDexProtocol, IAsyncDisposable
+public abstract class DexProtocolBase<TPool> : IDexProtocol
     where TPool : DexTokenPoolBase
 {
-    private readonly List<TPool> _tokenPools;
+    private readonly List<TPool> _pools;
     private bool _initialized;
-    private DexSubscription[] _eventsSubscriptions;
+    private List<DexSubscription> _eventsSubscriptions;
 
+    protected NodeProviderManager Provider { get; }
     protected Subject<CryptoTokenSwapEvent> OnSwap { get; }
 
-    public abstract DexProtocolType ProtocolType { get; }
-
     public string Name { get; }
-    public CryptoNetwork[] SupportedNetworks { get; }
-    public NodeProviderManager Provider { get; }
-    public IReadOnlyList<TPool> TokenPools => _tokenPools;
-    IReadOnlyList<DexTokenPoolBase> IDexProtocol.TokenPools => _tokenPools;
+    public DexProtocolType Protocol { get; }
+    public IReadOnlyList<TPool> Pools => _pools;
 
-    protected DexProtocolBase(ILogger logger, ConfigDex configDex, NodeProviderManager provider)
+    protected DexProtocolBase(string name, DexProtocolType protocol, NodeProviderManager provider)
     {
-        _eventsSubscriptions = Array.Empty<DexSubscription>();
-        _tokenPools = new List<TPool>();
+        _eventsSubscriptions = new List<DexSubscription>();
+        _pools = new List<TPool>();
 
+        Provider = provider;
         OnSwap = new Subject<CryptoTokenSwapEvent>();
 
-        Name = configDex.Name;
-        SupportedNetworks = configDex.Networks.Select(n => Enum.Parse<CryptoNetwork>(n.Name)).ToArray();
-        Provider = provider;
+        Name = name;
+        Protocol = protocol;
     }
 
-    private static IEnumerable<(T, T)> GeneratePairs<T>(IEnumerable<T> list)
+    private static List<(T, T)> GeneratePairs<T>(IReadOnlyList<T> list)
     {
-        IEnumerable<T> enumerable = list as T[] ?? list.ToArray();
-        return enumerable.SelectMany((fst, i) => enumerable.Skip(i + 1).Select(snd => (fst, snd)));
-    }
-
-    protected async Task<Dictionary<DexTokenPoolBase, TReserveOutput>> UpdatePoolsBatchAsync<TReserveFunc, TReserveOutput>()
-        where TReserveFunc : ContractMessageBase, new()
-        where TReserveOutput : IFunctionOutputDTO
-    {
-        NodeProvider p = Provider.GetNextProvider();
-
-        var rpc = new RpcRequestResponseBatch();
-        var funcEncodingService = new FunctionMessageEncodingService<TReserveFunc>();
-        var ethCall = new EthCall(p.Web3Instance.Client);
-
-        var resultDir = new Dictionary<IRpcRequestResponseBatchItem, DexTokenPoolBase>();
-        for (int i = 0; i < TokenPools.Count; i++)
-        {
-            DexTokenPoolBase pair = TokenPools[i];
-
-            funcEncodingService.SetContractAddress(pair.ContractAddress);
-
-            CallInput callInput = funcEncodingService.CreateCallInput(new TReserveFunc());
-            RpcRequestResponseBatchItem<EthCall, string> batchItem = ethCall.CreateBatchItem(callInput, i);
-
-            resultDir.Add(batchItem, pair);
-            rpc.BatchItems.Add(batchItem);
-        }
-
-        RpcRequestResponseBatch rpcRequestResponseBatch = await p.Web3Instance.Client.SendBatchRequestAsync(rpc).ConfigureAwait(false);
-        IRpcRequestResponseBatchItem? errorItem = rpcRequestResponseBatch.BatchItems.Find(item => item.HasError);
-        if (errorItem is not null)
-        {
-            throw new RpcResponseException(errorItem.RpcError);
-        }
-
-        var ret = new Dictionary<DexTokenPoolBase, TReserveOutput>();
-        foreach (IRpcRequestResponseBatchItem rpcReqRes in rpcRequestResponseBatch.BatchItems)
-        {
-            if (rpcReqRes.HasError)
-            {
-                throw new RpcResponseException(rpcReqRes.RpcError);
-            }
-
-            DexTokenPoolBase pair = resultDir[rpcReqRes];
-            var result = funcEncodingService.DecodeSimpleTypeOutput<TReserveOutput>(rpcReqRes.RawResponse as string);
-
-            ret.Add(pair, result);
-        }
-
-        return ret;
+        return list.SelectMany((fst, i) => list.Skip(i + 1).Select(snd => (fst, snd))).ToList();
     }
 
     private async Task<EthLogsObservableSubscription> SubscribeToEventAsync<T>(
@@ -138,11 +84,60 @@ public abstract class DexProtocolBase<TPool> : IDexProtocol, IAsyncDisposable
         return subscription;
     }
 
+
+    protected async Task<Dictionary<DexTokenPoolBase, TReserveOutput>> UpdatePoolsBatchAsync<TReserveFunc, TReserveOutput>()
+        where TReserveFunc : ContractMessageBase, new()
+        where TReserveOutput : IFunctionOutputDTO
+    {
+        NodeProvider p = Provider.GetNextProvider();
+
+        var rpc = new RpcRequestResponseBatch();
+        var funcEncodingService = new FunctionMessageEncodingService<TReserveFunc>();
+        var ethCall = new EthCall(p.Web3Instance.Client);
+
+        var resultDir = new Dictionary<IRpcRequestResponseBatchItem, DexTokenPoolBase>();
+        for (int i = 0; i < Pools.Count; i++)
+        {
+            DexTokenPoolBase pair = Pools[i];
+
+            funcEncodingService.SetContractAddress(pair.ContractAddress);
+
+            CallInput callInput = funcEncodingService.CreateCallInput(new TReserveFunc());
+            RpcRequestResponseBatchItem<EthCall, string> batchItem = ethCall.CreateBatchItem(callInput, i);
+
+            resultDir.Add(batchItem, pair);
+            rpc.BatchItems.Add(batchItem);
+        }
+
+        RpcRequestResponseBatch rpcRequestResponseBatch = await p.Web3Instance.Client.SendBatchRequestAsync(rpc).ConfigureAwait(false);
+        IRpcRequestResponseBatchItem? errorItem = rpcRequestResponseBatch.BatchItems.Find(item => item.HasError);
+        if (errorItem is not null)
+        {
+            throw new RpcResponseException(errorItem.RpcError);
+        }
+
+        var ret = new Dictionary<DexTokenPoolBase, TReserveOutput>();
+        foreach (IRpcRequestResponseBatchItem rpcReqRes in rpcRequestResponseBatch.BatchItems)
+        {
+            if (rpcReqRes.HasError)
+            {
+                throw new RpcResponseException(rpcReqRes.RpcError);
+            }
+
+            DexTokenPoolBase pair = resultDir[rpcReqRes];
+            var result = funcEncodingService.DecodeSimpleTypeOutput<TReserveOutput>(rpcReqRes.RawResponse as string);
+
+            ret.Add(pair, result);
+        }
+
+        return ret;
+    }
+
     protected async Task SubscribeAsync<T>(List<DexSubscription> subscriptions, TPool pool, Action<T, FilterLog, TPool> onSwapEvent)
         where T : IEventDTO, new()
     {
         DexSubscription dexSubscription = null!;
-        EthLogsObservableSubscription subscription = await SubscribeToEventAsync<T>(
+        EthLogsObservableSubscription subscription = await SubscribeToEventAsync(
             pool,
             id => dexSubscription.Id = id,
             onSwapEvent,
@@ -159,121 +154,54 @@ public abstract class DexProtocolBase<TPool> : IDexProtocol, IAsyncDisposable
         subscriptions.Add(dexSubscription);
     }
 
-    protected abstract Task<IEnumerable<DexSubscription>> SubscribeToEventAsync();
+    protected abstract Task<List<DexSubscription>> SubscribeToEventAsync();
 
-    protected abstract Task<List<TPool>> InitTokenPools(CacheManager cache, (string, string)[] pairs, IReadOnlyList<CryptoToken> tokens);
+    protected abstract Task<List<TPool>> InitTokenPools(DatabaseManager db, TokensManager tokensManager, (CryptoToken, CryptoToken)[] pairs);
 
-    protected abstract Task<bool> OnInitializeAsync();
+    public abstract Task<(BigInteger Reserve0, BigInteger Reserve1)> GetReservesAsync(TPool pool);
 
-    public abstract Task<(BigInteger Reserve0, BigInteger Reserve1)> GetReservesAsync(DexTokenPoolBase pool);
-
-    /// <inheritdoc />
     public abstract Task<BigInteger> GetAmountsInAsync(BigInteger amount, CryptoToken tokenIn, CryptoToken tokenOut);
 
-    /// <inheritdoc />
     public abstract Task<BigInteger> GetAmountsOutAsync(BigInteger amountIn, CryptoToken tokenIn, CryptoToken tokenOut);
 
-    /// <inheritdoc />
     public abstract BigInteger GetAmountOutByCustomReserves(BigInteger amountIn, BigInteger reserveIn, BigInteger reserveOut);
 
-    /// <inheritdoc />
-    public abstract Task<decimal> GetPriceImpactPercentageAsync(BigInteger amount, CryptoToken tokenIn, DexTokenPoolBase pool);
-
-    /// <inheritdoc />
-    public abstract Task<BigInteger> GetMaxAmountOfPriceImpactPercentageAsync(decimal priceImpact, CryptoToken tokenIn, DexTokenPoolBase pool);
-
-    /// <inheritdoc />
-    public abstract decimal GetSwapFeePercentage(CryptoToken tokenA, CryptoToken tokenB);
-
-    /// <inheritdoc />
-    public abstract (int Numerator, int Denominator) GetSwapFeeNumeratorAndDenominator(DexTokenPoolBase pool);
-
-    /// <inheritdoc />
-    public abstract decimal CalculateSwapFees(decimal count, CryptoToken amountToken, CryptoToken tokenToGetPairOrPool);
+    public abstract DexProtocolFee GetSwapFee(TPool pool);
 
     public abstract OneSwapInfo MakeSwapInfo(DexTokenPathItem[] path, BigInteger amountIn, BigInteger amountOut);
 
-    /// <inheritdoc />
-    public uint GetSwapFeeInHundredthsOfBip(CryptoToken tokenA, CryptoToken tokenB)
-    {
-        return (uint)(GetSwapFeePercentage(tokenA, tokenB) * 10000); // 0.01 => 100, 0.05 => 500
-    }
-
-    public BigInteger CalculateSwapFees(BigInteger amount, CryptoToken amountToken, CryptoToken tokenToGetPairOrPool)
-    {
-        decimal fee = CalculateSwapFees(
-            amountToken.ConvertToDecimals(amount),
-            amountToken,
-            tokenToGetPairOrPool
-        );
-        return amountToken.ConvertToAmount(fee);
-    }
-
-    public async Task<decimal> GetPriceImpactPercentageAsync(decimal count, CryptoToken tokenIn, DexTokenPoolBase pool)
-    {
-        return await GetPriceImpactPercentageAsync(tokenIn.ConvertToAmount(count), tokenIn, pool).ConfigureAwait(false);
-    }
-
-    public async Task<bool> InitializeAsync(CacheManager cache, IReadOnlyList<CryptoToken> tokens)
+    public async Task<bool> InitializeAsync(DatabaseManager db, TokensManager tokensManager)
     {
         if (_initialized)
         {
             return false;
         }
 
-        _initialized = await OnInitializeAsync().ConfigureAwait(false);
-        if (!_initialized)
-        {
-            return false;
-        }
-
-        (string, string)[] pairs = GeneratePairs(tokens.Select(t => t.Address)).ToArray();
-        List<TPool> tokenPairs = await InitTokenPools(cache, pairs, tokens).ConfigureAwait(false);
-
-        _tokenPools.AddRange(tokenPairs);
-
-        return true;
-    }
-
-    public async Task<bool> StartAsync()
-    {
-        if (!_initialized)
-        {
-            throw new InvalidOperationException("Not initialized");
-        }
+        _initialized = true;
 
         if (!Provider.IsConnected())
         {
             return false;
         }
 
-        _eventsSubscriptions = (await SubscribeToEventAsync().ConfigureAwait(false)).ToArray();
+        (CryptoToken, CryptoToken)[] pairs = GeneratePairs(tokensManager.Tokens).ToArray();
+        List<TPool> tokenPairs = await InitTokenPools(db, tokensManager, pairs).ConfigureAwait(false);
+        _pools.AddRange(tokenPairs);
+
+        // Subscribe to events
+        _eventsSubscriptions = await SubscribeToEventAsync().ConfigureAwait(false);
+
         return true;
     }
 
-    public abstract Task UpdatePoolsAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Gets token pair/pool
-    /// </summary>
-    /// <returns>Token pair/pool if found. Otherwise null</returns>
-    public TPool? GetTokenPair(string pairTokenContract)
-    {
-        return string.IsNullOrWhiteSpace(pairTokenContract) ? null : _tokenPools.Find(p => p.ContractAddress == pairTokenContract);
-    }
-
-    /// <summary>
-    /// Gets token pair/pool
-    /// </summary>
-    /// <returns>Token pair/pool if found. Otherwise null</returns>
-    public TPool? GetTokenPair(CryptoToken tokenA, CryptoToken tokenB)
+    public TPool? GetPool(CryptoToken tokenA, CryptoToken tokenB)
     {
         if (tokenA == tokenB)
         {
             return null;
         }
 
-        foreach (TPool p in _tokenPools)
+        foreach (TPool p in _pools)
         {
             if ((p.Token0 == tokenA && p.Token1 == tokenB) || (p.Token0 == tokenB && p.Token1 == tokenA))
             {
@@ -284,16 +212,50 @@ public abstract class DexProtocolBase<TPool> : IDexProtocol, IAsyncDisposable
         return null;
     }
 
+    public async Task UpdatePoolsAsync(CancellationToken cancellationToken = default)
+    {
+        /* Batch update will make node provider to spam http 449 too many requests */
+        //Dictionary<DexTokenPool, Pair.GetReservesOutputDTO> result = await UpdatePoolsAsync<Pair.GetReservesFunction, Pair.GetReservesOutputDTO>().ConfigureAwait(false);
+        //foreach ((DexTokenPool pool, Pair.GetReservesOutputDTO reserve) in result)
+        //{
+        //    pool.UpdateReserve(reserve.Reserve0, reserve.Reserve1);
+        //}
+
+        foreach (TPool pool in _pools)
+        {
+            // Don't update pools in batch, provider will throw exception
+            (BigInteger reserve0, BigInteger reserve1) = await GetReservesAsync(pool).ConfigureAwait(false);
+            pool.UpdateReserve(reserve0, reserve1);
+        }
+    }
+
     public IObservable<CryptoTokenSwapEvent> GetOnSwapObservable()
     {
         return OnSwap.AsObservable();
     }
 
+    IReadOnlyList<DexTokenPoolBase> IDexProtocol.Pools => _pools;
+
+    Task<(BigInteger Reserve0, BigInteger Reserve1)> IDexProtocol.GetReservesAsync(DexTokenPoolBase pool)
+    {
+        return GetReservesAsync((TPool)pool);
+    }
+
+    DexTokenPoolBase? IDexProtocol.GetPool(CryptoToken tokenA, CryptoToken tokenB)
+    {
+        return GetPool(tokenA, tokenB);
+    }
+
+    DexProtocolFee IDexProtocol.GetSwapFee(DexTokenPoolBase pool)
+    {
+        return GetSwapFee((TPool)pool);
+    }
+
     public async ValueTask DisposeAsync()
     {
-        if (_eventsSubscriptions.Length != 0)
+        if (_eventsSubscriptions.Count != 0)
         {
-            var unsubTasks = new List<Task>(_eventsSubscriptions.Length);
+            var unsubTasks = new List<Task>(_eventsSubscriptions.Count);
             foreach (DexSubscription sub in _eventsSubscriptions)
             {
                 unsubTasks.Add(sub.Subscription.UnsubscribeAsync());
@@ -303,17 +265,5 @@ public abstract class DexProtocolBase<TPool> : IDexProtocol, IAsyncDisposable
         }
 
         GC.SuppressFinalize(this);
-    }
-
-    /// <inheritdoc />
-    DexTokenPoolBase? IDexProtocol.GetTokenPool(string pairTokenContract)
-    {
-        return GetTokenPair(pairTokenContract);
-    }
-
-    /// <inheritdoc />
-    DexTokenPoolBase? IDexProtocol.GetTokenPool(CryptoToken tokenA, CryptoToken tokenB)
-    {
-        return GetTokenPair(tokenA, tokenB);
     }
 }

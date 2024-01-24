@@ -64,7 +64,6 @@ public abstract class MultiPathStrategyBase : StrategyBase
 
     private static BigInteger AdjustReserve(CryptoToken token, BigInteger reserve)
     {
-        // return token.ConvertToDecimals(reserve);
         return reserve;
     }
 
@@ -268,7 +267,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
 
     public override async Task<List<ArbitrageOpportunityData>?> CheckAsync(IReadOnlyList<IDexProtocol> dexes, ArbitragePossibleOpportunity opportunity)
     {
-        List<DexTokenPoolBase> pools = dexes.SelectMany(d => d.TokenPools).ToList();
+        List<DexTokenPoolBase> pools = dexes.SelectMany(d => d.Pools).ToList();
         var arbitrageFinder = new ArbitrageFinder(pools);
         var ret = new List<ArbitrageOpportunityData>();
 

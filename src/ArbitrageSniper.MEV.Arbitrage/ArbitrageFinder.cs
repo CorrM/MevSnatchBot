@@ -1,7 +1,7 @@
 ﻿using ArbitrageSniper.Dexes;
 using ArbitrageSniper.Token;
 
-namespace ArbitrageSniper.Arbitrage;
+namespace ArbitrageSniper.MEV.Arbitrage;
 
 /// <summary>
 ///     Represents a delegate for creating a trade based on a given path and route.

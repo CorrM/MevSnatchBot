@@ -5,7 +5,6 @@ using ArbitrageSniper.Network;
 using ArbitrageSniper.Protocol.UniswapV2;
 using ArbitrageSniper.Protocol.UniswapV3;
 using ArbitrageSniper.Provider;
-using ArbitrageSniper.Strategies;
 using ArbitrageSniper.Token;
 using Microsoft.Extensions.Logging;
 using Serilog;
@@ -199,7 +198,7 @@ internal static class Program
             return 1;
         }
 
-        using var cache = new CacheManager(Path.Combine(Environment.CurrentDirectory, "cache.json"));
+        using var cache = new DatabaseManager(Path.Combine(Environment.CurrentDirectory, "cache.json"));
         cache.Load();
 
         /*
@@ -243,7 +242,7 @@ internal static class Program
         */
 
         var tokensManager = new TokensManager(loggerFactory.CreateLogger<TokensManager>(), cache, nodeProviderManager);
-        if (!await tokensManager.InitializeAsync(tokens, startTokensAddresses, cancellationTokenSource.Token).ConfigureAwait(false))
+        if (!await tokensManager.InitializeAsync(tokens, cancellationTokenSource.Token).ConfigureAwait(false))
         {
             logger.Error("Failed to initialize tokens manager");
             return 1;
