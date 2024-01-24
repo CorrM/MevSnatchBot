@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿/*
+using System.Diagnostics;
 using System.Numerics;
 using ArbitrageSniper.Arbitrage;
 using ArbitrageSniper.Contracts.BalancerFlashLoanRecipient.ContractDefinition;
@@ -6,7 +7,7 @@ using ArbitrageSniper.Dexes;
 using ArbitrageSniper.Token;
 using Microsoft.Extensions.Logging;
 
-namespace ArbitrageSniper.Strategies;
+namespace ArbitrageSniper.MEV.Arbitrage.Strategies;
 
 public enum LiquidityState
 {
@@ -168,7 +169,7 @@ public sealed class InputToOutputReverseStrategy : StrategyBase
         IReadOnlyList<IDexProtocol> dexes,
         ArbitragePossibleOpportunity opportunity)
     {
-        IDexProtocol[] dexToCheck = dexes /*.Where(d => opportunity.Dex != d)*/ // Don't exclude the opportunity dex
+        IDexProtocol[] dexToCheck = dexes /*.Where(d => opportunity.Dex != d)#1# // Don't exclude the opportunity dex
             // Check if the dex has the pair, that's important as the dex may not support the token pair, that will case GetAmountsOutAsync to throw
             .Where(d => d.GetPool(opportunity.TokenA, opportunity.TokenB) is not null)
             .ToArray();
@@ -225,3 +226,6 @@ public sealed class InputToOutputReverseStrategy : StrategyBase
         return ret;
     }
 }
+*/
+
+

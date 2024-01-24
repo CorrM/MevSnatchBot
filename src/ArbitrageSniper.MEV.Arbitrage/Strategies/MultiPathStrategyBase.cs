@@ -5,7 +5,7 @@ using ArbitrageSniper.Dexes;
 using ArbitrageSniper.Token;
 using Microsoft.Extensions.Logging;
 
-namespace ArbitrageSniper.Strategies;
+namespace ArbitrageSniper.MEV.Arbitrage.Strategies;
 
 // https://github.com/ccyanxyz/uniswap-arbitrage-analysis/tree/master
 

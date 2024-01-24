@@ -1,7 +1,7 @@
 ﻿using ArbitrageSniper.Arbitrage;
 using ArbitrageSniper.Dexes;
 
-namespace ArbitrageSniper.Strategies;
+namespace ArbitrageSniper.MEV.Arbitrage.Strategies;
 
 public interface IStrategy
 {

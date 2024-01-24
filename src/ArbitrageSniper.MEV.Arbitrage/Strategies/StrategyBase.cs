@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 using Nethereum.ABI.FunctionEncoding;
 using Nethereum.Contracts;
 
-namespace ArbitrageSniper.Strategies;
+namespace ArbitrageSniper.MEV.Arbitrage.Strategies;
 
 public abstract class StrategyBase : IStrategy
 {

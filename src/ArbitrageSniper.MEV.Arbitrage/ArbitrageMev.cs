@@ -2,31 +2,41 @@
 using ArbitrageSniper.Arbitrage;
 using ArbitrageSniper.Cache;
 using ArbitrageSniper.Dexes;
-using ArbitrageSniper.Strategies;
+using ArbitrageSniper.MEV.Arbitrage.Strategies;
+using ArbitrageSniper.Provider;
 using ArbitrageSniper.Token;
-using Dasync.Collections;
 using Microsoft.Extensions.Logging;
 
-namespace ArbitrageSniper;
+namespace ArbitrageSniper.MEV.Arbitrage;
 
-public sealed class ArbitrageManager : IAsyncDisposable
+public sealed class ArbitrageMev : IAsyncDisposable
 {
     private readonly ILogger _logger;
     private readonly DatabaseManager _database;
     private readonly TokensManager _tokensManager;
-    private readonly IReadOnlyList<IDexProtocol> _dexes;
+    private readonly NodeProviderManager _provider;
+    private readonly IDexProtocol[] _dexes;
+    private readonly CryptoToken[] _startTokens;
     private readonly List<IDisposable> _dexesEventsSubscriptions;
     private readonly ConcurrentQueue<ArbitragePossibleOpportunity> _possibleOpportunities;
     private readonly ConcurrentQueue<ArbitrageOpportunityData> _arbitrages;
     private bool _init;
     private bool _running;
 
-    public ArbitrageManager(ILogger<ArbitrageManager> logger, DatabaseManager db, TokensManager tokensManager, IReadOnlyList<IDexProtocol> dexes)
+    public ArbitrageMev(
+        ILogger<ArbitrageMev> logger,
+        DatabaseManager db,
+        TokensManager tokensManager,
+        NodeProviderManager provider,
+        IDexProtocol[] dexes,
+        CryptoToken[] startTokens)
     {
         _logger = logger;
         _database = db;
         _tokensManager = tokensManager;
+        _provider = provider;
         _dexes = dexes;
+        _startTokens = startTokens;
         _dexesEventsSubscriptions = new List<IDisposable>();
         _possibleOpportunities = new ConcurrentQueue<ArbitragePossibleOpportunity>();
         _arbitrages = new ConcurrentQueue<ArbitrageOpportunityData>();
@@ -53,10 +63,12 @@ public sealed class ArbitrageManager : IAsyncDisposable
         _possibleOpportunities.Enqueue(opportunity);
     }
 
-    private Task SubscribeToDexesEventsAsync()
+    private Task SubscribeToDexesEventsAsync(CancellationToken cancellationToken = default)
     {
         foreach (IDexProtocol dex in _dexes)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             Action<CryptoTokenSwapEvent> onNext = s =>
             {
                 try
@@ -92,7 +104,7 @@ public sealed class ArbitrageManager : IAsyncDisposable
 
     private async Task MonitorTokensForOpportunitiesAsync(IStrategy strategy)
     {
-        foreach (CryptoToken startToken in _tokensManager.StartTokens)
+        foreach (CryptoToken startToken in _startTokens)
         {
             if (!_arbitrages.IsEmpty)
             {
@@ -132,71 +144,18 @@ public sealed class ArbitrageManager : IAsyncDisposable
         );
     }
 
-    private async Task<bool> InitDexes(IReadOnlyList<CryptoToken> tokens, CancellationToken cancellationToken)
-    {
-        var result = new ConcurrentBag<bool>();
-        await _dexes.ParallelForEachAsync(async dex =>
-            {
-                try
-                {
-                    if (!await dex.InitializeAsync(_database, tokens).ConfigureAwait(false))
-                    {
-                        _logger.LogError("[{DexName,-15}] Failed to initialize", dex.Name);
-                        result.Add(false);
-                        return;
-                    }
-
-                    _logger.LogInformation("[{DexName,-15}] Update pools", dex.Name);
-                    await dex.UpdatePoolsAsync(cancellationToken).ConfigureAwait(false);
-
-                    if (!await dex.StartAsync().ConfigureAwait(false))
-                    {
-                        _logger.LogError("[{DexName,-15}] Failed to start dex", dex.Name);
-                        result.Add(false);
-                        return;
-                    }
-
-                    result.Add(true);
-                }
-                catch (Exception e)
-                {
-                    _logger.LogError(e, "{DexName,-15}: Error", dex.Name);
-                    result.Add(false);
-                }
-            },
-            2,
-            cancellationToken
-        ).ConfigureAwait(false);
-
-        return result.All(r => r);
-    }
-
     public async Task<bool> InitializeAsync(CancellationToken cancellationToken = default)
     {
         if (_init)
         {
-            throw new InvalidOperationException("Arbitrage manager is already initialized");
+            throw new InvalidOperationException("ArbitrageMev is already initialized");
         }
 
         _init = true;
 
-        if (_tokensManager.Tokens.Count == 0)
-        {
-            _logger.LogError("No tokens provided");
-            return false;
-        }
-
-        _logger.LogInformation("Initializing {DexesCount} dexes", _dexes.Count);
-        bool initDexes = await InitDexes(_tokensManager.Tokens, cancellationToken).ConfigureAwait(false);
-        if (!initDexes)
-        {
-            return false;
-        }
-
         _logger.LogInformation("Subscribing to dexes events");
-        await SubscribeToDexesEventsAsync().ConfigureAwait(false);
+        await SubscribeToDexesEventsAsync(cancellationToken).ConfigureAwait(false);
 
-        _database.Save();
         return true;
     }
 
@@ -204,12 +163,12 @@ public sealed class ArbitrageManager : IAsyncDisposable
     {
         if (!_init)
         {
-            throw new InvalidOperationException("Arbitrage manager is not initialized");
+            throw new InvalidOperationException("ArbitrageMev is not initialized");
         }
 
         if (_running)
         {
-            throw new InvalidOperationException("Arbitrage manager is already running");
+            throw new InvalidOperationException("ArbitrageMev is already running");
         }
 
         _running = true;

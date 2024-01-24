@@ -1,9 +1,9 @@
 ﻿using ArbitrageSniper.Contracts.BalancerFlashLoanRecipient.ContractDefinition;
 using ArbitrageSniper.Dexes;
-using ArbitrageSniper.Strategies;
+using ArbitrageSniper.MEV.Arbitrage.Strategies;
 using ArbitrageSniper.Token;
 
-namespace ArbitrageSniper.Arbitrage;
+namespace ArbitrageSniper.MEV.Arbitrage;
 
 public sealed class ArbitrageSwap
 {
