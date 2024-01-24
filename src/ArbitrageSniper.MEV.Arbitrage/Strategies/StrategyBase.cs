@@ -1,8 +1,8 @@
 ﻿using System.Globalization;
 using System.Numerics;
-using ArbitrageSniper.Arbitrage;
 using ArbitrageSniper.Contracts.BalancerFlashLoanRecipient.ContractDefinition;
 using ArbitrageSniper.Dexes;
+using ArbitrageSniper.Provider;
 using ArbitrageSniper.Token;
 using Microsoft.Extensions.Logging;
 using Nethereum.ABI.FunctionEncoding;
@@ -10,17 +10,19 @@ using Nethereum.Contracts;
 
 namespace ArbitrageSniper.MEV.Arbitrage.Strategies;
 
-public abstract class StrategyBase : IStrategy
+public abstract class StrategyBase
 {
     private readonly ILogger _logger;
 
-    protected TokensManager TokenManager { get; }
+    protected NodeProviderManager Provider { get; }
+    protected TokensManager Tokens { get; }
     protected SolidityBridge Bridge { get; }
 
-    protected StrategyBase(ILogger logger, TokensManager tokensManager, SolidityBridge bridge)
+    protected StrategyBase(ILogger logger, NodeProviderManager provider, TokensManager tokensManager, SolidityBridge bridge)
     {
         _logger = logger;
-        TokenManager = tokensManager;
+        Provider = provider;
+        Tokens = tokensManager;
         Bridge = bridge;
     }
 
@@ -50,12 +52,6 @@ public abstract class StrategyBase : IStrategy
         return tradeVolume;
     }
 
-    protected CryptoToken GetNativeToken()
-    {
-        // TODO: Make this depend on crypto network native token in the config
-        return TokenManager.Tokens.First(t => t.Symbol == "WMATIC");
-    }
-
     protected async ValueTask<(decimal Profit, decimal NetworkCost)> GetProfitAndNetworkCostInNaiveTokenAsync(
         IDexProtocol dex,
         BigInteger gas,
@@ -63,7 +59,7 @@ public abstract class StrategyBase : IStrategy
         BigInteger profit,
         CryptoToken profitToken)
     {
-        CryptoToken nativeToken = GetNativeToken();
+        CryptoToken nativeToken = Provider.GetNativeToken(Tokens);
         BigInteger networkCost = gasPrice * gas;
 
         BigInteger profitInNativeTokenAmount;
@@ -86,18 +82,16 @@ public abstract class StrategyBase : IStrategy
         );
     }
 
-    public abstract Task<List<ArbitrageOpportunityData>?> CheckAsync(IReadOnlyList<IDexProtocol> dexes, ArbitragePossibleOpportunity opportunity);
-
-    public async Task<(string Transaction, decimal NetProfitInNativeToken)?> ExecuteAsync(ArbitrageOpportunityData data)
+    protected async Task<(string Transaction, decimal NetProfitInNativeToken)?> DoSwapsAsync(List<ArbitrageSwapData> swaps)
     {
-        List<OneSwapInfo> oneSwapInfos = data.Swaps.Select(s => s.Swap).ToList();
+        List<OneSwapInfo> oneSwapInfos = swaps.Select(s => s.Swap).ToList();
 
         while (true)
         {
             // Lose ?
             if (oneSwapInfos[0].AmountIn > oneSwapInfos[^1].AmountOutMin)
             {
-                CryptoToken inputOutputToken = TokenManager.Tokens.First(t => t.Address == oneSwapInfos[0].TokenIn);
+                CryptoToken inputOutputToken = Tokens.Tokens.First(t => t.Address == oneSwapInfos[0].TokenIn);
 
                 _logger.LogError(
                     "[Strategy] Input amount({InputAmount} {InTokenSymbol}) is higher than output amount({OutputAmount} {InTokenSymbol2})",
@@ -119,7 +113,7 @@ public abstract class StrategyBase : IStrategy
                 {
                     _logger.LogError(
                         "[Strategy] There is no profit ({Path})",
-                        string.Join(" -> ", data.Swaps.Select(s => s.Path[0].Symbol))
+                        string.Join(" -> ", swaps.Select(s => s.Path[0].Symbol))
                     );
                     return null;
                 }
@@ -260,27 +254,27 @@ public abstract class StrategyBase : IStrategy
                 return null;
             }
 
-            BigInteger gasPrice = data.Swaps[0].Dex.Provider.GasPrice;
+            BigInteger gasPrice = Provider.GasPrice;
 
             // Is it profitable ?
             (decimal profitInNativeToken, decimal networkCostInNativeToken) = await GetProfitAndNetworkCostInNaiveTokenAsync(
-                data.Swaps[0].Dex,
+                swaps[0].Dex,
                 gas,
                 gasPrice,
                 profit, // profit
-                TokenManager.Tokens.First(t => t.Address == data.Swaps[0].Swap.TokenIn)
+                Tokens.GetByAddress(swaps[0].Swap.TokenIn)!
             ).ConfigureAwait(false);
             if (networkCostInNativeToken >= profitInNativeToken)
             {
-                CryptoToken nativeToken = GetNativeToken();
+                CryptoToken nativeToken = Provider.GetNativeToken(Tokens);
                 _logger.LogError(
                     "[Strategy] {DexName} Network cost({NetworkCost} {NativeTokenSymbol}) is higher than profit({ProfitInNativeTokenAmount} {NativeTokenSymbol2}) [Swaps({Swaps}) Gas({Gas})]",
-                    data.Swaps[0].Dex.Name,
+                    swaps[0].Dex.Name,
                     Math.Round(networkCostInNativeToken, 4),
                     nativeToken.Symbol,
                     Math.Round(profitInNativeToken, 4),
                     nativeToken.Symbol,
-                    data.Swaps.Count,
+                    swaps.Count,
                     gas
                 );
                 return null;
@@ -312,4 +306,6 @@ public abstract class StrategyBase : IStrategy
             return (transaction, netNativeProfit);
         }
     }
+
+    public abstract Task RunAsync(IDexProtocol[] dexes, CancellationToken cancellationToken);
 }

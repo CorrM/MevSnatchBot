@@ -5,7 +5,7 @@ using Nethereum.Util;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-namespace ArbitrageSniper.Cache;
+namespace ArbitrageSniper.Database;
 
 public static class CacheManagerConstants
 {

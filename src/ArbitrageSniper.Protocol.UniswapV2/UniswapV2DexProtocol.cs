@@ -1,6 +1,6 @@
 ﻿using System.Numerics;
-using ArbitrageSniper.Cache;
 using ArbitrageSniper.Contracts.BalancerFlashLoanRecipient.ContractDefinition;
+using ArbitrageSniper.Database;
 using ArbitrageSniper.Dexes;
 using ArbitrageSniper.Provider;
 using ArbitrageSniper.Token;
@@ -236,7 +236,7 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
             {
                 if (jObject[CacheManagerConstants.POOL_ADDRESS_KEY].Value<string>() == AddressUtil.ZERO_ADDRESS)
                 {
-                    _logger.LogWarning("[{DexName,-15}] Pair [{Token0,-8}-{Token1,8}] not found",
+                    _logger.LogWarning("[{DexName,-15}] Pool [{Token0,-8}-{Token1,8}]: not found",
                         Name,
                         tokenA.Symbol,
                         tokenB.Symbol
@@ -252,7 +252,7 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
                 string? pairTokenContract = await GetTokenPairContractAsync(tokenA, tokenB).ConfigureAwait(false);
                 if (pairTokenContract is null or AddressUtil.ZERO_ADDRESS)
                 {
-                    _logger.LogWarning("[{DexName,-15}] Pair [{Token0,-8}-{Token1,8}] not found",
+                    _logger.LogWarning("[{DexName,-15}] Pool [{Token0,-8}-{Token1,8}]: not found",
                         Name,
                         tokenA.Symbol,
                         tokenB.Symbol
@@ -276,7 +276,7 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
             }
 
             tokenPains.Add(tokenPair);
-            _logger.LogInformation("[{DexName,-15}] Pair [{Token0,-8}-{Token1,8}] token address: {PairTokenContractAddress}",
+            _logger.LogInformation("[{DexName,-15}] Pool [{Token0,-8}-{Token1,8}]: {PairTokenContractAddress}",
                 Name,
                 tokenPair.Token0.Symbol,
                 tokenPair.Token1.Symbol,

@@ -37,18 +37,27 @@ public sealed class ArbitrageFinder
         var arbitrageTrades = new List<T>();
         var visitedPairs = new HashSet<DexTokenPoolBase>();
 
-        var initialPath = new List<CryptoToken>()
+        var path = new List<CryptoToken>(maxMultiHop + 2)
         {
             inputToken
         };
-        var initialRoute = new List<DexTokenPoolBase>();
+        var route = new List<DexTokenPoolBase>(maxMultiHop);
 
-        await DfsAsync(inputToken, outputToken, visitedPairs, initialPath, initialRoute, 0, maxMultiHop, arbitrageTrades, tradeCreator).ConfigureAwait(false);
+        await DfsAsync(inputToken, outputToken, visitedPairs, path, route, 0, maxMultiHop, arbitrageTrades, tradeCreator).ConfigureAwait(false);
 
         return arbitrageTrades;
     }
 
-    private async ValueTask DfsAsync<T>(CryptoToken currentToken, CryptoToken outputToken, HashSet<DexTokenPoolBase> visitedPairs, List<CryptoToken> path, List<DexTokenPoolBase> route, int hopCount, int maxMultiHop, List<T> arbitrageTrades, CreateTradeDlg<T> tradeCreator)
+    private async ValueTask DfsAsync<T>(
+        CryptoToken currentToken,
+        CryptoToken outputToken,
+        HashSet<DexTokenPoolBase> visitedPairs,
+        List<CryptoToken> path,
+        List<DexTokenPoolBase> route,
+        int hopCount,
+        int maxMultiHop,
+        List<T> arbitrageTrades,
+        CreateTradeDlg<T> tradeCreator)
     {
         if (hopCount > maxMultiHop)
         {

@@ -1,4 +1,4 @@
-﻿using ArbitrageSniper.Cache;
+﻿using ArbitrageSniper.Database;
 using ArbitrageSniper.Provider;
 using Microsoft.Extensions.Logging;
 using Nethereum.StandardTokenEIP20;

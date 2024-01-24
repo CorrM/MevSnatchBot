@@ -1,12 +1,18 @@
-﻿using ArbitrageSniper.Token;
+﻿using ArbitrageSniper.Provider;
+using ArbitrageSniper.Token;
 using Microsoft.Extensions.Logging;
 
 namespace ArbitrageSniper.MEV.Arbitrage.Strategies;
 
 public sealed class TriangularStrategy : MultiPathStrategyBase
 {
-    public TriangularStrategy(ILogger<MultiPathStrategyBase> logger, TokensManager tokensManager, SolidityBridge bridge, decimal minProfitPercent)
-        : base(logger, tokensManager, bridge, 2, minProfitPercent)
+    public TriangularStrategy(
+        ILogger<MultiPathStrategyBase> logger,
+        NodeProviderManager provider,
+        TokensManager tokensManager,
+        SolidityBridge bridge,
+        CryptoToken[] startTokens,
+        decimal minProfitPercent) : base(logger, provider, tokensManager, bridge, startTokens, 2, minProfitPercent)
     {
     }
 }

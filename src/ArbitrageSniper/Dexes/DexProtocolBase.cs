@@ -2,8 +2,8 @@
 using System.Numerics;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
-using ArbitrageSniper.Cache;
 using ArbitrageSniper.Contracts.BalancerFlashLoanRecipient.ContractDefinition;
+using ArbitrageSniper.Database;
 using ArbitrageSniper.Provider;
 using ArbitrageSniper.Token;
 using Nethereum.ABI.FunctionEncoding.Attributes;

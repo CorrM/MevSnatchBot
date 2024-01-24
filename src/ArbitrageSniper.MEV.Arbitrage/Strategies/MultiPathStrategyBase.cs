@@ -1,8 +1,9 @@
 ﻿using System.Diagnostics;
 using System.Numerics;
-using ArbitrageSniper.Arbitrage;
 using ArbitrageSniper.Dexes;
+using ArbitrageSniper.Provider;
 using ArbitrageSniper.Token;
+using Dasync.Collections;
 using Microsoft.Extensions.Logging;
 
 namespace ArbitrageSniper.MEV.Arbitrage.Strategies;
@@ -12,6 +13,7 @@ namespace ArbitrageSniper.MEV.Arbitrage.Strategies;
 public abstract class MultiPathStrategyBase : StrategyBase
 {
     private readonly ILogger<MultiPathStrategyBase> _logger;
+    private readonly CryptoToken[] _startTokens;
     private readonly int _hopsCount;
     private readonly decimal _minProfitPercent;
 
@@ -19,8 +21,10 @@ public abstract class MultiPathStrategyBase : StrategyBase
     /// 
     /// </summary>
     /// <param name="logger"></param>
+    /// <param name="provider"></param>
     /// <param name="tokensManager"></param>
     /// <param name="bridge"></param>
+    /// <param name="startTokens"></param>
     /// <param name="hopsCount"></param>
     /// <param name="minProfitPercent"></param>
     /// <remarks>
@@ -35,11 +39,13 @@ public abstract class MultiPathStrategyBase : StrategyBase
     /// </remarks>
     protected MultiPathStrategyBase(
         ILogger<MultiPathStrategyBase> logger,
+        NodeProviderManager provider,
         TokensManager tokensManager,
         SolidityBridge bridge,
+        CryptoToken[] startTokens,
         int hopsCount,
         decimal minProfitPercent)
-        : base(logger, tokensManager, bridge)
+        : base(logger, provider, tokensManager, bridge)
     {
         if (minProfitPercent < 0.01m)
         {
@@ -47,6 +53,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
         }
 
         _logger = logger;
+        _startTokens = startTokens;
         _hopsCount = hopsCount;
         _minProfitPercent = minProfitPercent;
     }
@@ -58,13 +65,8 @@ public abstract class MultiPathStrategyBase : StrategyBase
             throw new ArgumentException("ea must be less than eb.", nameof(ea));
         }
 
-        (int numerator, int denominator) = pool.Dex.GetSwapFeeNumeratorAndDenominator(pool);
-        return (BigInteger)((BigRational.Sqrt(ea * eb * numerator * denominator) - ea * denominator) / numerator);
-    }
-
-    private static BigInteger AdjustReserve(CryptoToken token, BigInteger reserve)
-    {
-        return reserve;
+        DexProtocolFee fee = pool.Dex.GetSwapFee(pool);
+        return (BigInteger)((BigRational.Sqrt(ea * eb * fee.Numerator * fee.Denominator) - ea * fee.Denominator) / fee.Numerator);
     }
 
     private static (BigInteger? Ea, BigInteger? Eb) GetEaEb(CryptoToken tokenIn, List<DexTokenPoolBase> pools)
@@ -77,7 +79,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
         CryptoToken tokenOut = tokenIn;
         foreach (DexTokenPoolBase pool in pools)
         {
-            (int numerator, int denominator) = pool.Dex.GetSwapFeeNumeratorAndDenominator(pool);
+            DexProtocolFee fee = pool.Dex.GetSwapFee(pool);
 
             // Skip first pool in the route
             if (idx == 0)
@@ -86,16 +88,16 @@ public abstract class MultiPathStrategyBase : StrategyBase
             }
             else if (idx == 1)
             {
-                BigInteger ra = AdjustReserve(pools[0].Token0, pools[0].Reserve0);
-                BigInteger rb = AdjustReserve(pools[0].Token1, pools[0].Reserve1);
+                BigInteger ra = pools[0].Reserve0;
+                BigInteger rb = pools[0].Reserve1;
 
                 if (tokenIn == pools[0].Token1)
                 {
                     (ra, rb) = (rb, ra);
                 }
 
-                BigInteger rb1 = AdjustReserve(pool.Token0, pool.Reserve0);
-                BigInteger rc = AdjustReserve(pool.Token1, pool.Reserve1);
+                BigInteger rb1 = pool.Reserve0;
+                BigInteger rc = pool.Reserve1;
 
                 if (tokenOut == pool.Token1)
                 {
@@ -107,15 +109,15 @@ public abstract class MultiPathStrategyBase : StrategyBase
                     tokenOut = pool.Token1;
                 }
 
-                ea = denominator * ra * rb1 / (denominator * rb1 + numerator * rb);
-                eb = numerator * rb * rc / (denominator * rb1 + numerator * rb);
+                ea = fee.Denominator * ra * rb1 / (fee.Denominator * rb1 + fee.Numerator * rb);
+                eb = fee.Numerator * rb * rc / (fee.Denominator * rb1 + fee.Numerator * rb);
             }
             else if (idx > 1)
             {
                 BigInteger ra = ea!.Value;
                 BigInteger rb = eb!.Value;
-                BigInteger rb1 = AdjustReserve(pool.Token0, pool.Reserve0);
-                BigInteger rc = AdjustReserve(pool.Token1, pool.Reserve1);
+                BigInteger rb1 = pool.Reserve0;
+                BigInteger rc = pool.Reserve1;
 
                 if (tokenOut == pool.Token1)
                 {
@@ -127,8 +129,8 @@ public abstract class MultiPathStrategyBase : StrategyBase
                     tokenOut = pool.Token1;
                 }
 
-                ea = denominator * ra * rb1 / (denominator * rb1 + numerator * rb);
-                eb = numerator * rb * rc / (denominator * rb1 + numerator * rb);
+                ea = fee.Denominator * ra * rb1 / (fee.Denominator * rb1 + fee.Numerator * rb);
+                eb = fee.Numerator * rb * rc / (fee.Denominator * rb1 + fee.Numerator * rb);
             }
 
             idx++;
@@ -137,7 +139,10 @@ public abstract class MultiPathStrategyBase : StrategyBase
         return (ea, eb);
     }
 
-    private async ValueTask<ArbitrageOpportunityData?> TradeCreator(List<CryptoToken> path, List<DexTokenPoolBase> route, CryptoToken outputToken)
+    private async ValueTask<(decimal, List<ArbitrageSwapData>)?> TradeCreatorAsync(
+        List<CryptoToken> path,
+        List<DexTokenPoolBase> route,
+        CryptoToken outputToken)
     {
         (BigInteger? ea, BigInteger? eb) = GetEaEb(outputToken, route);
         if (ea is null || eb is null || ea >= eb)
@@ -151,7 +156,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
             return null;
         }
 
-        var swaps = new List<ArbitrageSwap>(route.Count);
+        var swaps = new List<ArbitrageSwapData>(route.Count);
         if (route.TrueForAll(p => p.Dex == route[0].Dex))
         {
             // TODO: Maybe remove `GetAmountOutByCustomReserves` in the future
@@ -174,7 +179,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
                 };
             }
 
-            var swapInfo = new ArbitrageSwap()
+            var swapInfo = new ArbitrageSwapData()
             {
                 Dex = route[0].Dex,
                 Path = path,
@@ -206,7 +211,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
                     }
                 };
 
-                var swapInfo = new ArbitrageSwap()
+                var swapInfo = new ArbitrageSwapData()
                 {
                     Dex = routePool.Dex,
                     Path = [path[i], path[i + 1]],
@@ -219,7 +224,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
             }
         }
 
-        // TODO: Try move this logic before create `swaps` will save memory and boot performance
+        // TODO: Try move this logic before create `swaps` will save memory and boost performance
         BigInteger finalOutputAmount = swaps[^1].Swap.AmountOutMin;
         BigInteger profitAmount = finalOutputAmount - optimalAmountIn;
         if (profitAmount <= 0)
@@ -227,8 +232,8 @@ public abstract class MultiPathStrategyBase : StrategyBase
             return null;
         }
 
-        BigInteger gas = Math.Max(route.Count * 100_000, 380_000); // Should be 180_000 but maybe its too much and let it try execute it
-        BigInteger gasPrice = route[0].Dex.Provider.GasPrice;
+        BigInteger gas = Math.Max(route.Count * 100_000, 380_000); // Should be 180_000 but maybe its too much and let it try simulate it
+        BigInteger gasPrice = Provider.GasPrice;
         (decimal profitInNativeToken, decimal networkCostInNativeToken) =
             await GetProfitAndNetworkCostInNaiveTokenAsync(route[0].Dex, gas, gasPrice, profitAmount, outputToken).ConfigureAwait(false);
         if (networkCostInNativeToken >= profitInNativeToken)
@@ -252,49 +257,65 @@ public abstract class MultiPathStrategyBase : StrategyBase
             Math.Round(profitCount, 7),
             outputToken.Symbol,
             Math.Round(netProfitInNativeToken, 4),
-            GetNativeToken().Symbol,
+            Provider.GetNativeToken(Tokens).Symbol,
             gas,
             Math.Round(networkCostInNativeToken, 4)
         );
 
-        return new ArbitrageOpportunityData()
-        {
-            Strategy = this,
-            ProfitPercent = profitPercent,
-            Swaps = swaps
-        };
+        return (profitPercent, swaps);
     }
 
-    public override async Task<List<ArbitrageOpportunityData>?> CheckAsync(IReadOnlyList<IDexProtocol> dexes, ArbitragePossibleOpportunity opportunity)
+    public override async Task RunAsync(IDexProtocol[] dexes, CancellationToken cancellationToken)
     {
         List<DexTokenPoolBase> pools = dexes.SelectMany(d => d.Pools).ToList();
         var arbitrageFinder = new ArbitrageFinder(pools);
-        var ret = new List<ArbitrageOpportunityData>();
 
-        var sw = Stopwatch.StartNew();
-
-        List<ArbitrageOpportunityData> trades = await arbitrageFinder.FindArbitrageAsync(
-            opportunity.TokenA,
-            opportunity.TokenA,
-            TradeCreator,
-            _hopsCount
-        ).ConfigureAwait(false);
-        sw.Stop();
-
-        ret.AddRange(trades);
-        _logger.LogInformation(
-            "[Strategy] Found {Count} opportunities for {Token0Symbol} in {Time}ms",
-            ret.Count,
-            opportunity.TokenA.Symbol,
-            sw.ElapsedMilliseconds
-        );
-
-        if (ret.Count == 0)
+        while (!cancellationToken.IsCancellationRequested)
         {
-            return null;
-        }
+            await _startTokens.ParallelForEachAsync(async token =>
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return; //break;
+                    }
 
-        ret.Sort((x, y) => y.ProfitPercent.CompareTo(x.ProfitPercent));
-        return ret;
+                    try
+                    {
+                        await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (TaskCanceledException)
+                    {
+                        return; //break;
+                    }
+
+                    var sw = Stopwatch.StartNew();
+
+                    List<(decimal, List<ArbitrageSwapData>)?> trades = await arbitrageFinder.FindArbitrageAsync(
+                        token,
+                        token,
+                        TradeCreatorAsync,
+                        _hopsCount
+                    ).ConfigureAwait(false);
+
+                    sw.Stop();
+
+                    if (trades.Count == 0)
+                    {
+                        return; //continue;
+                    }
+
+                    _logger.LogInformation(
+                        "[Strategy] Found {Count} opportunities for {TokenSymbol} in {Time}ms",
+                        trades.Count,
+                        token.Symbol,
+                        sw.ElapsedMilliseconds
+                    );
+
+                    trades.Sort((x, y) => y!.Value.Item1.CompareTo(x!.Value.Item1));
+                },
+                2,
+                cancellationToken
+            );
+        }
     }
 }

@@ -1,11 +1,10 @@
 ﻿using System.Diagnostics;
-using ArbitrageSniper.Cache;
+using ArbitrageSniper.Database;
 using ArbitrageSniper.Dexes;
 using ArbitrageSniper.MEV.Arbitrage;
 using ArbitrageSniper.MEV.Arbitrage.Strategies;
 using ArbitrageSniper.Network;
 using ArbitrageSniper.Protocol.UniswapV2;
-using ArbitrageSniper.Protocol.UniswapV3;
 using ArbitrageSniper.Provider;
 using ArbitrageSniper.Token;
 using Microsoft.Extensions.Logging;
@@ -83,12 +82,12 @@ internal static class Program
                     break;
 
                 case DexProtocolType.UniswapV3:
-                    dexProtocol = new UniswapV3DexProtocol(
-                        loggerFactory.CreateLogger<UniswapV3DexProtocol>(),
-                        configDex,
-                        nodeProviderManager
-                    );
-                    break;
+                //dexProtocol = new UniswapV3DexProtocol(
+                //    loggerFactory.CreateLogger<UniswapV3DexProtocol>(),
+                //    configDex,
+                //    nodeProviderManager
+                //);
+                //break;
 
                 default:
                     throw new UnreachableException("Unknown dex protocol");
@@ -254,15 +253,15 @@ internal static class Program
         }
 
         var tokensManager = new TokensManager(loggerFactory.CreateLogger<TokensManager>(), db, provider);
-        if (tokensManager.Tokens.Count == 0)
-        {
-            logger.Error("No tokens provided");
-            return 1;
-        }
-
         if (!await tokensManager.InitializeAsync(tokens.Value.Tokens, cancellationTokenSource.Token).ConfigureAwait(false))
         {
             logger.Error("Failed to initialize tokens manager");
+            return 1;
+        }
+
+        if (tokensManager.Tokens.Count == 0)
+        {
+            logger.Error("No tokens provided");
             return 1;
         }
 
@@ -297,13 +296,23 @@ internal static class Program
             }
         ).ToArray();
 
+        // TODO: Events will not work with fork network
+        // 0x35571C8E26A3B9810190D602f8C29fcFcd90F5D0
+        var solidityBridge = new SolidityBridge(provider, "0x0a5f918adaee440080859703615343c257c9115e");
+        var strategy = new TriangularStrategy(
+            loggerFactory.CreateLogger<MultiPathStrategyBase>(),
+            provider,
+            tokensManager,
+            solidityBridge,
+            startTokens,
+            0.01m
+        );
+
         await using var arbitrage = new ArbitrageMev(
             loggerFactory.CreateLogger<ArbitrageMev>(),
-            db,
-            tokensManager,
             provider,
-            dexList.ToArray(),
-            startTokens
+            strategy,
+            dexList.ToArray()
         );
         if (!await arbitrage.InitializeAsync(cancellationTokenSource.Token).ConfigureAwait(false))
         {
@@ -311,12 +320,7 @@ internal static class Program
             return 1;
         }
 
-        // TODO: Events will not work with fork network
-        // 0x35571C8E26A3B9810190D602f8C29fcFcd90F5D0
-        var solidityBridge = new SolidityBridge(provider, "0x0a5f918adaee440080859703615343c257c9115e");
-
-        var strategy = new TriangularStrategy(loggerFactory.CreateLogger<MultiPathStrategyBase>(), tokensManager, solidityBridge, 0.01m);
-        if (!await arbitrage.RunAsync(strategy, cancellationTokenSource.Token).ConfigureAwait(false))
+        if (!await arbitrage.StartAsync(cancellationTokenSource.Token).ConfigureAwait(false))
         {
             logger.Error("Failed to run arbitrage manager");
             return 1;
