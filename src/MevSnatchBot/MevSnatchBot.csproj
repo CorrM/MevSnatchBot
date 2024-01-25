@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="AsyncEnumerator" Version="4.0.2"/>
+        <PackageReference Include="BigRational" Version="1.0.0.7"/>
+        <PackageReference Include="YamlDotNet" Version="13.7.1"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Remove="config.yaml"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\MevSnatchBot.Contracts\MevSnatchBot.Contracts.csproj"/>
+    </ItemGroup>
+
+</Project>
