@@ -27,7 +27,6 @@ $ forge build
 ### Test
 
 ```shell
-$ forge test
 $ FORK_URL=https://polygon-mainnet.g.alchemy.com/v2/{API_KEY}
 $ forge test -vv --gas-report --fork-url $FORK_URL --match-path test/BalancerFlashLoanRecipient.t.sol
 ```

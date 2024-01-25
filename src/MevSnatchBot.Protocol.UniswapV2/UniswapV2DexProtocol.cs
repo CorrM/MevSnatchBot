@@ -372,6 +372,12 @@ namespace MevSnatchBot.Protocol.UniswapV2
 
         public override OneSwapInfo MakeSwapInfo(DexTokenPathItem[] path, BigInteger amountIn, BigInteger amountOut)
         {
+            // https://ethereum.stackexchange.com/questions/102221/uniswap-v2-insufficient-input-amount
+            if (path.Length > 1 && path[0] == path[^1])
+            {
+                throw new ArgumentException("Path must not contain the same token as the first and last token", nameof(path));
+            }
+
             var v2Path = new CryptoToken[path.Length + 1];
             for (int i = 0; i < path.Length; i++)
             {

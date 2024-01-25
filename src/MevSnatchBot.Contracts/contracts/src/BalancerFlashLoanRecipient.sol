@@ -18,20 +18,6 @@ import "@uniswap/v3-periphery/contracts/interfaces/ISwapRouter.sol";
 // https://solidity-by-example.org/defi/uniswap-v2/
 
 /**
- * Loan callback data type
- */
-enum LoanCallbackDataType {
-    ChainSwap
-}
-
-/**
- * Loan providers
- */
-enum LoanProvider {
-    Balancer
-}
-
-/**
  * Automated Market Maker (AMM) protocols
  */
 enum AmmProtocol {
@@ -53,13 +39,10 @@ struct OneSwapInfo {
 error NotSupportedAmmProtocolError(AmmProtocol protocol);
 
 // Loan errors
-error NotSupportedLoanProviderError(LoanProvider provider);
-error NotSupportedLoanCallbackDataTypeError(LoanCallbackDataType provider);
 error InsufficientFundsToRepayLoanError(address token, uint256 amountOut, uint256 amountToPayback);
 
 // SwapChain errors
-error SwapChainError(uint32 swapIndex, string errorReason);
-error SwapChainInsufficientFundsToSwapError(uint32 swapIndex, address token, uint256 curBalance, uint256 amount);
+error SwapChainError(uint256 swapIndex, string errorReason);
 
 // TODO: Add event for profit
 // TODO: Split into multiple contracts, dont do every thing in one contract, as this contract are only a "Balancer" FlashLoanRecipient
@@ -90,17 +73,6 @@ library SwapUtils {
         }
 
         // return (0, "Unkown error");
-    }
-
-    function getAmountsOutUniswapV2(
-        address router,
-        address[] memory path,
-        uint256 amountIn
-    ) internal view returns (uint256) {
-        IUniswapV2Router02 routerV2 = IUniswapV2Router02(router);
-        uint256[] memory amounts = routerV2.getAmountsOut(amountIn, path);
-
-        return amounts[amounts.length - 1];
     }
 
     /**
@@ -134,20 +106,34 @@ library SwapUtils {
     }
 }
 
+// OPTMIZATION https://certik.medium.com/gas-optimization-in-ethereum-smart-contracts-10-best-practices-cbd57548bdf0
 contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
-    IVault private _vault;
-    address private _owner;
+    IVault private immutable _vault;
+    address private immutable _owner;
 
     constructor() {
         require(msg.sender != address(0), "invalid address");
-        assert(msg.sender != 0x0000000000000000000000000000000000000001);
+
         _owner = msg.sender;
         _vault = IVault(0xBA12222222228d8Ba445958a75a0704d566BF2C8);
     }
 
     modifier onlyOwner() {
-        require(msg.sender == _owner, "You are not the owner");
+        _checkOwner();
         _;
+    }
+
+    function _checkOwner() internal view virtual {
+        require(msg.sender == _owner, "You are not the owner");
+    }
+
+    /**
+     * Unsafe increment gas cost optimization
+     */
+    function unsafeInc(uint256 x) private pure returns (uint256) {
+        unchecked {
+            return x + 1;
+        }
     }
 
     function getFlashLoanFeePercentage() public view returns (uint256) {
@@ -162,21 +148,13 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
         require(tokens.length > 0, "Empty tokens");
 
         balances = new uint256[](tokens.length);
-        for (uint256 i = 0; i < tokens.length; i++) {
+        for (uint256 i = 0; i < tokens.length; i = unsafeInc(i)) {
             address tokenContract = tokens[i];
 
             balances[i] = IERC20(tokenContract).balanceOf(address(this));
         }
 
         return balances;
-    }
-
-    function setOwner(address newOwner) external onlyOwner {
-        _owner = newOwner;
-    }
-
-    function setVault(address newVault) external onlyOwner {
-        _vault = IVault(newVault);
     }
 
     function withdraw(uint256 amount) external onlyOwner {
@@ -186,7 +164,7 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
     function withdrawToken(address[] calldata tokens, uint256[] calldata amounts) external onlyOwner {
         require(tokens.length == amounts.length, "The length of tokens and amounts must be equal");
 
-        for (uint32 i = 0; i < tokens.length; i++) {
+        for (uint256 i = 0; i < tokens.length; i = unsafeInc(i)) {
             address tokenContract = tokens[i];
             uint256 amount = amounts[i];
 
@@ -194,11 +172,12 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
         }
     }
 
-    function doSwapChain(OneSwapInfo[] memory swaps) private returns (uint256[] memory amountsOut) {
+    function doMultiSwap(OneSwapInfo[] memory swaps, bool chainSwaps) private returns (uint256[] memory amountsOut) {
         bool hasError = false;
         string memory errorReason;
         amountsOut = new uint256[](swaps.length);
-        for (uint32 i = 0; i < swaps.length; i++) {
+
+        for (uint256 i = 0; i < swaps.length; i = unsafeInc(i)) {
             OneSwapInfo memory curSwap = swaps[i];
 
             require(curSwap.Router != address(0), "Router is null");
@@ -206,15 +185,17 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
             require(curSwap.AmountIn > 0, "AmountIn == 0");
 
             IERC20 tIn20 = IERC20(curSwap.TokenIn);
-            uint256 curBalance = tIn20.balanceOf(address(this));
-            if (curSwap.AmountIn > curBalance) {
-                revert SwapChainInsufficientFundsToSwapError(i, curSwap.TokenIn, curBalance, curSwap.AmountIn);
-            }
-
-            require(tIn20.approve(curSwap.Router, curSwap.AmountIn), "routerToBuy failed to approve");
+            require(tIn20.approve(curSwap.Router, curSwap.AmountIn), "Failed to approve");
 
             if (curSwap.Deadline == 0) {
                 curSwap.Deadline = block.timestamp;
+            }
+
+            uint256 nextAmountOut;
+            if (chainSwaps && i > 0) {
+                nextAmountOut = amountsOut[i - 1];
+            } else {
+                nextAmountOut = curSwap.AmountOutMin;
             }
 
             if (curSwap.Protocol == AmmProtocol.UniswapV2) {
@@ -224,7 +205,7 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
                     curSwap.Router,
                     pathDecoded,
                     curSwap.AmountIn,
-                    curSwap.AmountOutMin,
+                    nextAmountOut,
                     curSwap.Deadline
                 );
             } else if (curSwap.Protocol == AmmProtocol.UniswapV3) {
@@ -232,7 +213,7 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
                     curSwap.Router,
                     curSwap.Path,
                     curSwap.AmountIn,
-                    curSwap.AmountOutMin,
+                    nextAmountOut,
                     curSwap.Deadline
                 );
             } else {
@@ -247,60 +228,26 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
         return amountsOut;
     }
 
-    function adjustSwapChain(OneSwapInfo[] calldata swaps) external view returns (uint256[] memory amountsInOut) {
-        require(swaps.length > 0, "Empty swap chain");
-
-        amountsInOut = new uint256[](swaps.length * 2);
-
-        for (uint32 i = 0; i < swaps.length; i++) {
-            OneSwapInfo memory curSwap = swaps[i];
-            uint32 amountsIndex = i * 2;
-
-            if (i == 0) {
-                amountsInOut[amountsIndex] = curSwap.AmountIn;
-            } else {
-                amountsInOut[amountsIndex] = amountsInOut[amountsIndex - 1];
-            }
-
-            if (curSwap.Protocol == AmmProtocol.UniswapV2) {
-                address[] memory pathDecoded = abi.decode(curSwap.Path, (address[]));
-                amountsInOut[amountsIndex + 1] = SwapUtils.getAmountsOutUniswapV2(
-                    curSwap.Router,
-                    pathDecoded,
-                    amountsInOut[amountsIndex]
-                );
-            } else if (curSwap.Protocol == AmmProtocol.UniswapV3) {
-                revert("Not supported yet");
-            } else {
-                revert NotSupportedAmmProtocolError(curSwap.Protocol);
-            }
-        }
-
-        return amountsInOut;
-    }
-
-    function getLoanThenSwapChain(
-        LoanProvider loanProvider,
-        OneSwapInfo[] calldata swaps
+    function getLoanThenMultiSwap(
+        OneSwapInfo[] calldata swaps,
+        bool chainSwaps
     ) external onlyOwner returns (int256 profit) {
         require(swaps.length > 0, "Empty swap chain");
 
         IERC20 loanToken = IERC20(swaps[0].TokenIn);
         uint256 loanAmount = swaps[0].AmountIn;
-        bytes memory data = abi.encode(LoanCallbackDataType.ChainSwap, swaps);
+        bytes memory data = abi.encode(swaps, chainSwaps);
 
-        if (loanProvider == LoanProvider.Balancer) {
-            IERC20[] memory tokens = new IERC20[](1);
-            tokens[0] = loanToken;
+        IERC20[] memory tokens = new IERC20[](1);
+        tokens[0] = loanToken;
 
-            uint256[] memory amounts = new uint256[](1);
-            amounts[0] = loanAmount;
+        uint256[] memory amounts = new uint256[](1);
+        amounts[0] = loanAmount;
 
-            _vault.flashLoan(this, tokens, amounts, data);
-        } else {
-            revert NotSupportedLoanProviderError(loanProvider);
-        }
+        _vault.flashLoan(this, tokens, amounts, data);
 
+        // TODO: Should check if the input token is the last token so the amount check are valid
+        //       if not then that a vulnerability to let the contract pay the loan
         return int256(swaps[swaps.length - 1].AmountOutMin) - int256(swaps[0].AmountIn);
     }
 
@@ -314,24 +261,21 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
         require(tokens.length == 1, "Only support one to one loan");
         require(amounts.length == 1, "Only support one to one loan");
 
+        (OneSwapInfo[] memory swaps, bool chainSwaps) = abi.decode(userData, (OneSwapInfo[], bool));
+
+        // Do swaps
+        uint256[] memory amountsOut = doMultiSwap(swaps, chainSwaps);
+
+        // Repay
         uint256 amountToPayback = amounts[0] + feeAmounts[0];
-        LoanCallbackDataType dataType = abi.decode(userData, (LoanCallbackDataType));
-
-        if (dataType == LoanCallbackDataType.ChainSwap) {
-            // Do swaps
-            (, OneSwapInfo[] memory swaps) = abi.decode(userData, (LoanCallbackDataType, OneSwapInfo[]));
-            uint256[] memory amountsOut = doSwapChain(swaps);
-
-            // Repay
-            uint256 lastAmountOut = amountsOut[swaps.length - 1];
-            if (amountToPayback > lastAmountOut) {
-                revert InsufficientFundsToRepayLoanError(address(tokens[0]), lastAmountOut, amountToPayback);
-            }
-        } else {
-            revert NotSupportedLoanCallbackDataTypeError(dataType);
+        uint256 lastAmountOut = amountsOut[swaps.length - 1];
+        // TODO: Should check if the input token is the last token so the amount check are valid
+        //       if not then that a vulnerability to let the contract pay the loan
+        if (amountToPayback > lastAmountOut) {
+            revert InsufficientFundsToRepayLoanError(address(tokens[0]), lastAmountOut, amountToPayback);
         }
 
-        address payable loanProvider = payable(msg.sender); // same as vault
-        require(tokens[0].transfer(loanProvider, amountToPayback), "repay failed");
+        address payable vault = payable(msg.sender); // same as vault
+        require(tokens[0].transfer(vault, amountToPayback), "repay failed");
     }
 }

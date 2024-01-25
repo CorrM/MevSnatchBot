@@ -213,8 +213,8 @@ namespace MevSnatchBot.Protocol.UniswapV3
                 Params = new QuoterV2.QuoteExactInputSingleParams()
                 {
                     TokenIn = tokenIn.Address,
-                    TokenOut = tokenOut.Address,
                     Fee = tokenPair.FeeInHundredthsOfBip,
+                    TokenOut = tokenOut.Address,
                     AmountIn = amountIn,
                     SqrtPriceLimitX96 = 0
                 }
