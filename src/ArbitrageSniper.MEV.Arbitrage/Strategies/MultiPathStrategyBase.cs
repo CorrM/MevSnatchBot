@@ -279,7 +279,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
 
         try
         {
-            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(25, cancellationToken).ConfigureAwait(false);
         }
         catch (TaskCanceledException)
         {

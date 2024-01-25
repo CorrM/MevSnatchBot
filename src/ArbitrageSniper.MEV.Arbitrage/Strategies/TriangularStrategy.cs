@@ -12,7 +12,7 @@ public sealed class TriangularStrategy : MultiPathStrategyBase
         TokensManager tokensManager,
         SolidityBridge bridge,
         CryptoToken[] startTokens,
-        decimal minProfitPercent) : base(logger, provider, tokensManager, bridge, startTokens, 5, minProfitPercent)
+        decimal minProfitPercent) : base(logger, provider, tokensManager, bridge, startTokens, 5, minProfitPercent) // Should be 2
     {
     }
 }
