@@ -1,14 +1,10 @@
 [profile.default]
 auto_detect_solc = true
-src = "src/ArbitrageSniper.Contracts"
+src = "./"
 out = "out"
 cache_path = "cache"
 libs = ["node_modules", "lib"]
 auto_detect_remappings = true
-remappings = [
-    "@balancer-labs/=node_modules/@balancer-labs/",
-    "@uniswap/=node_modules/@uniswap/",
-]
 
 [fmt]
 line_length = 120

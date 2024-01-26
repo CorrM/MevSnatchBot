@@ -1,8 +1,6 @@
 ﻿using System.Net.WebSockets;
 using System.Numerics;
 using MevSnatchBot.Network;
-using Nethereum.Util;
-using Nethereum.Web3;
 using Nethereum.Web3.Accounts;
 
 namespace MevSnatchBot.Provider
@@ -90,14 +88,9 @@ namespace MevSnatchBot.Provider
 
         public async Task UpdateGasPriceAsync()
         {
-            //GasPrice = Web3.Convert.ToWei(10, UnitConversion.EthUnit.Gwei);
-            //return;
             NodeProvider p = GetNextProvider();
             BigInteger gasPrice = (await p.Web3Instance.Eth.GasPrice.SendRequestAsync().ConfigureAwait(false)).Value;
-
-            // TODO: Depend on current network
-            BigInteger minGasPrice = Web3.Convert.ToWei(30, UnitConversion.EthUnit.Gwei);
-            GasPrice = gasPrice < minGasPrice ? minGasPrice : gasPrice;
+            GasPrice = gasPrice;
         }
 
         public void Dispose()

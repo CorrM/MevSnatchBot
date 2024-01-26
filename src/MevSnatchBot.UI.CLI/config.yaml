@@ -266,96 +266,150 @@ tokens:
     - network: Polygon
       address: '0x311434160D7537be358930def317AfB606C0D737'
   1INCH:
+    - network: Ethereum
+      address: '0x111111111117dC0aa78b770fA6A738034120C302'
     - network: Polygon
       address: '0x9c2C5fd7b07E95EE044DDeba0E97a665F142394f'
   AAVE:
+    - network: Ethereum
+      address: '0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9'
     - network: Polygon
       address: '0xD6DF932A45C0f255f85145f286eA0b292B21C90B'
   ADX:
+    - network: Ethereum
+      address: '0xADE00C28244d5CE17D72E40330B1c318cD12B7c3'
     - network: Polygon
       address: '0xdDa7b23D2D72746663E7939743f929a3d85FC975'
   afEUR:
     - network: Polygon
       address: '0xE0B52e49357Fd4DAf2c15e02058DCE6BC0057db4'
   AGLD:
+    - network: Ethereum
+      address: '0x32353A6C91143bfd6C7d363B546e62a9A2489A20'
     - network: Polygon
       address: '0x6a6bD53d677F8632631662C48bD47b1D4D6524ee'
   AIOZ:
+    - network: Ethereum
+      address: '0x626E8036dEB333b408Be468F951bdB42433cBF18'
     - network: Polygon
       address: '0xe2341718c6C0CbFa8e6686102DD8FbF4047a9e9B'
   ALCX:
+    - network: Ethereum
+      address: '0xdBdb4d16EdA451D0503b854CF79D55697F90c8DF'
     - network: Polygon
       address: '0x95c300e7740D2A88a44124B424bFC1cB2F9c3b89'
   ALEPH:
+    - network: Ethereum
+      address: '0x27702a26126e0B3702af63Ee09aC4d1A084EF628'
     - network: Polygon
       address: '0x82dCf1Df86AdA26b2dCd9ba6334CeDb8c2448e9e'
   ALI:
+    - network: Ethereum
+      address: '0x4289c043A12392F1027307fB58272D8EBd853912'
     - network: Polygon
       address: '0xbFc70507384047Aa74c29Cdc8c5Cb88D0f7213AC'
   ALICE:
+    - network: Ethereum
+      address: '0xAC51066d7bEC65Dc4589368da368b212745d63E8'
     - network: Polygon
       address: '0x50858d870FAF55da2fD90FB6DF7c34b5648305C6'
   ALPHA:
+    - network: Ethereum
+      address: '0x138C2F1123cF3f82E4596d097c118eAc6684940B'
     - network: Polygon
       address: '0x3AE490db48d74B1bC626400135d4616377D0109f'
   AMP:
+    - network: Ethereum
+      address: '0xfF20817765cB7f73d4bde2e66e067E58D11095C2'
     - network: Polygon
       address: '0x0621d647cecbFb64b79E44302c1933cB4f27054d'
   MaticX:
+    - network: Ethereum
+      address: '0xf03A7Eb46d01d9EcAA104558C732Cf82f6B6B645'
     - network: Polygon
       address: '0xfa68FB4628DFF1028CFEc22b4162FCcd0d45efb6'
   WMATIC:
     - network: Polygon
       address: '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270'
   GHST:
+    - network: Ethereum
+      address: '0x3F382DbD960E3a9bbCeaE22651E88158d2791550'
     - network: Polygon
       address: '0x385Eeac5cB85A38A9a07A70c73e0a3271CfB54A7'
   TEL:
+    - network: Ethereum
+      address: '0x85e076361cc813A908Ff672F9BAd1541474402b2'
     - network: Polygon
       address: '0xdF7837DE1F2Fa4631D716CF2502f8b230F1dcc32'
   TETU:
     - network: Polygon
       address: '0x255707B70BF90aa112006E1b07B9AeA6De021424'
   BAL:
+    - network: Ethereum
+      address: '0xba100000625a3754423978a60c9317c58a424e3D'
     - network: Polygon
       address: '0x9a71012B13CA4d3D0Cdc72A177DF3ef03b0E76A3'
   PAR:
+    - network: Ethereum
+      address: '0x68037790A0229e9Ce6EaA8A99ea92964106C4703'
     - network: Polygon
       address: '0xE2Aa7db6dA1dAE97C5f5C6914d285fBfCC32A128'
   MASQ:
+    - network: Ethereum
+      address: '0x06F3C323f0238c72BF35011071f2b5B7F43A054c'
     - network: Polygon
       address: '0xEe9A352F6aAc4aF1A5B9f467F6a93E0ffBe9Dd35'
   SPHERE:
     - network: Polygon
       address: '0x62F594339830b90AE4C084aE7D223fFAFd9658A7'
   THX:
+    - network: Ethereum
+      address: '0xe632ea2eF2CFD8Fc4a2731C76F99078Aef6a4B31'
     - network: Polygon
       address: '0x2934b36ca9A4B31E633C5BE670C8C8b28b6aA015'
   LINK:
+    - network: Ethereum
+      address: '0x514910771AF9Ca656af840dff83E8264EcF986CA'
     - network: Polygon
       address: '0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39'
   RNDR:
+    - network: Ethereum
+      address: '0x0996bFb5D057faa237640E2506BE7B4f9C46de0B'
     - network: Polygon
       address: '0x61299774020dA444Af134c82fa83E3810b309991'
   WOO:
+    - network: Ethereum
+      address: '0x4691937a7508860F876c9c0a2a617E7d9E945D4B'
     - network: Polygon
       address: '0x1B815d120B3eF02039Ee11dC2d33DE7aA4a8C603'
   TRB:
+    - network: Ethereum
+      address: '0x88dF592F8eb5D7Bd38bFeF7dEb0fBc02cf3778a0'
     - network: Polygon
       address: '0xE3322702BEdaaEd36CdDAb233360B939775ae5f1'
   FRAX:
+    - network: Ethereum
+      address: '0x853d955aCEf822Db058eb8505911ED77F175b99e'
     - network: Polygon
       address: '0x45c32fA6DF82ead1e2EF74d17b76547EDdFaFF89'
   SUPER:
+    - network: Ethereum
+      address: '0xe53EC727dbDEB9E2d5456c3be40cFF031AB40A55'
     - network: Polygon
       address: '0xa1428174F516F527fafdD146b883bB4428682737'
   MASK:
+    - network: Ethereum
+      address: '0x69af81e73A73B40adF4f3d4223Cd9b1ECE623074'
     - network: Polygon
       address: '0x2B9E7ccDF0F4e5B24757c1E1a80e311E34Cb10c7'
   UNI:
+    - network: Ethereum
+      address: '0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984'
     - network: Polygon
       address: '0xb33EaAd8d922B1083446DC23f610c2567fB5180f'
   wstETH:
+    - network: Ethereum
+      address: '0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0'
     - network: Polygon
       address: '0x03b54A6e9a984069379fae1a4fC4dBAE93B3bCCD'
   rETH:
@@ -364,31 +418,54 @@ tokens:
   WMETIS:
     - network: Polygon
       address: '0xA863246658DEA34111C3C1DceDb2cfd5d6067334'
+  cvxCRV:
+    - network: Ethereum
+      address: '0x62B9c7356A2Dc64a1969e19C23e4f579F9810Aa7'
+  HAPI:
+    - network: Ethereum
+      address: '0xD9c2D319Cd7e6177336b0a9c93c21cb48d84Fb54'
+  MCADE:
+    - network: Ethereum
+      address: '0xed328E9C1179a30ddC1E7595E036AEd8760C22aF'
+  SAVM:
+    - network: Ethereum
+      address: '0x15e6E0D4ebeAC120F9a97e71FaA6a0235b85ED12'
+  LAKE:
+    - network: Ethereum
+      address: '0xF9Ca9523E5b5A42C3018C62B084Db8543478C400'
+  BNB:
+    - network: Ethereum
+      address: '0xB8c77482e45F1F44dE1745F52C74426C631bDD52'
+  ALT:
+    - network: Ethereum
+      address: '0x8457CA5040ad67fdebbCC8EdCE889A335Bc0fbFB'
+  AIT:
+    - network: Ethereum
+      address: '0x89d584A1EDB3A70B3B07963F9A3eA5399E38b136'
+  BANANA:
+    - network: Ethereum
+      address: '0x38E68A37E401F7271568CecaAc63c6B1e19130B4'
 
 settings:
-  network: Polygon
+  network: Ethereum
   providers:
     #- Local
     - Alchemy
     - Infura
   startTokens:
+    - WETH
     - USDT
     - USDC
     - DAI
-    - WMATIC
   tokens:
     - SUSHI
     - WETH
     - WBTC
-    - RETRO
     - QUICK
     - SNX
-    - GNS
-    - NAKA
     - 1INCH
     - AAVE
     - ADX
-    - afEUR
     - AGLD
     - AIOZ
     - ALCX
@@ -400,11 +477,9 @@ settings:
     - MaticX
     - GHST
     - TEL
-    - TETU
     - BAL
     - PAR
     - MASQ
-    - SPHERE
     - THX
     - LINK
     - RNDR
@@ -415,5 +490,12 @@ settings:
     - MASK
     - UNI
     - wstETH
-    - rETH
-    - WMETIS
+    - cvxCRV
+    - HAPI
+    - MCADE
+    - SAVM
+    - LAKE
+    - BNB
+    - ALT
+    - AIT
+    - BANANA

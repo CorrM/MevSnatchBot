@@ -12,7 +12,7 @@ namespace MevSnatchBot.MEV.Arbitrage.Strategies
             TokensManager tokensManager,
             SolidityBridge bridge,
             CryptoToken[] startTokens,
-            decimal minProfitPercent) : base(logger, provider, tokensManager, bridge, startTokens, 5, minProfitPercent) // Should be 2
+            decimal minProfitPercent) : base(logger, provider, tokensManager, bridge, startTokens, 3, minProfitPercent) // Should be 2
         {
         }
     }

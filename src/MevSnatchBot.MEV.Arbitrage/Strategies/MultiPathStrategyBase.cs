@@ -232,7 +232,8 @@ namespace MevSnatchBot.MEV.Arbitrage.Strategies
                 return null;
             }
 
-            BigInteger gas = Math.Max(route.Length * 100_000, 380_000); // Should be 180_000 but maybe its too much and let it try simulate it
+            //BigInteger gas = Math.Max(route.Length * 100_000, 380_000); // Should be 180_000 but maybe its too much and let it try simulate it
+            BigInteger gas = 280_000;
             BigInteger gasPrice = Provider.GasPrice;
             (decimal profitInNativeToken, decimal networkCostInNativeToken) =
                 await GetProfitAndNetworkCostInNaiveTokenAsync(route[0].Dex, gas, gasPrice, profitAmount, outputToken).ConfigureAwait(false);
@@ -299,6 +300,8 @@ namespace MevSnatchBot.MEV.Arbitrage.Strategies
             List<DexTokenPoolBase> pools = dexes.SelectMany(d => d.Pools).ToList();
             var arbitrageFinder = new ArbitrageFinder(pools);
 
+            var generatedPaths = new Dictionary<CryptoToken, List<DexTokenPathItem[]>>();
+
             while (!cancellationToken.IsCancellationRequested)
             {
                 var sw = Stopwatch.StartNew();
@@ -306,13 +309,14 @@ namespace MevSnatchBot.MEV.Arbitrage.Strategies
                     token => WorkLoop(arbitrageFinder, token, cancellationToken),
                     Provider.ProvidersCount * 2,
                     cancellationToken
-                );
+                ).ConfigureAwait(false);
                 sw.Stop();
 
                 _logger.LogInformation(
-                    "[Strategy] Search opportunities took {Time}ms. ({TimePerOneToken}ms per token)",
+                    "[Strategy] Search opportunities took {Time}ms. ({TimePerOneToken}ms per token) [{ThreadId}]",
                     sw.ElapsedMilliseconds,
-                    sw.ElapsedMilliseconds / _startTokens.Length
+                    sw.ElapsedMilliseconds / _startTokens.Length,
+                    Environment.CurrentManagedThreadId
                 );
             }
         }

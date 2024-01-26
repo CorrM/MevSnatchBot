@@ -2,13 +2,7 @@
 pragma solidity ^0.8.23;
 pragma abicoder v2;
 
-import "@balancer-labs/v2-interfaces/contracts/vault/IVault.sol";
-import "@balancer-labs/v2-interfaces/contracts/vault/IFlashLoanRecipient.sol";
-//import "@balancer-labs/v2-interfaces/contracts/vault/IProtocolFeesCollector.sol";
-
-// Uniswap
-import "@uniswap/v2-periphery/contracts/interfaces/IUniswapV2Router02.sol";
-import "@uniswap/v3-periphery/contracts/interfaces/ISwapRouter.sol";
+import "./Interfaces.sol";
 
 // To make tests in sepolia testnetwork use token address in sepolia not in mainnet
 // Also if for some reason Balancer changes there vault contract address in sepolia, you should change it too
@@ -41,8 +35,9 @@ error NotSupportedAmmProtocolError(AmmProtocol protocol);
 // Loan errors
 error InsufficientFundsToRepayLoanError(address token, uint256 amountOut, uint256 amountToPayback);
 
-// SwapChain errors
-error SwapChainError(uint256 swapIndex, string errorReason);
+// Swap errors
+error MultiSwapError(uint256 swapIndex, string errorReason);
+error MultiSwapInsufficientFundsToSwapError(uint256 swapIndex, address token, uint256 curBalance, uint256 amount);
 
 // TODO: Add event for profit
 // TODO: Split into multiple contracts, dont do every thing in one contract, as this contract are only a "Balancer" FlashLoanRecipient
@@ -108,6 +103,8 @@ library SwapUtils {
 
 // OPTMIZATION https://certik.medium.com/gas-optimization-in-ethereum-smart-contracts-10-best-practices-cbd57548bdf0
 contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
+    using SafeERC20 for IERC20;
+    
     IVault private immutable _vault;
     address private immutable _owner;
 
@@ -185,7 +182,13 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
             require(curSwap.AmountIn > 0, "AmountIn == 0");
 
             IERC20 tIn20 = IERC20(curSwap.TokenIn);
-            require(tIn20.approve(curSwap.Router, curSwap.AmountIn), "Failed to approve");
+            uint256 curBalance = tIn20.balanceOf(address(this));
+
+            if (curSwap.AmountIn > curBalance) {
+                revert MultiSwapInsufficientFundsToSwapError(i, curSwap.TokenIn, curBalance, curSwap.AmountIn);
+            }
+            
+            tIn20.safeIncreaseAllowance(curSwap.Router, curSwap.AmountIn);
 
             if (curSwap.Deadline == 0) {
                 curSwap.Deadline = block.timestamp;
@@ -221,7 +224,7 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
             }
 
             if (hasError) {
-                revert SwapChainError(i, errorReason);
+                revert MultiSwapError(i, errorReason);
             }
         }
 

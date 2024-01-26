@@ -8,23 +8,23 @@ contract BalancerFlashLoanRecipientTest is Test {
     BalancerFlashLoanRecipient private flashLoan;
     address private uniswapV2Router;
     address private uniswapV3Router;
-    address private PolygonUSDT;
-    address private PolygonUSDC;
-    address private PolygonWETH;
+    address private USDT;
+    address private USDC;
+    address private WETH;
 
     function setUp() public {
         flashLoan = new BalancerFlashLoanRecipient();
-        uniswapV2Router = 0x1b02dA8Cb0d097eB8D57A175b88c7D8b47997506; // SushiSwapV2 Polygon
+        uniswapV2Router = 0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D; // UniswapV2 Ethereum
         uniswapV3Router = 0xE592427A0AEce92De3Edee1F18E0157C05861564; // UniswapV3 Polygon
-        PolygonUSDT = 0xc2132D05D31c914a87C6611C10748AEb04B58e8F;
-        PolygonUSDC = 0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174;
-        PolygonWETH = 0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619;
+        USDT = 0xdAC17F958D2ee523a2206206994597C13D831ec7;
+        USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
+        WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     }
 
     function test_uniswapv2_one_path() public {
         address[] memory addresses = new address[](2);
-        addresses[0] = PolygonUSDT;
-        addresses[1] = PolygonUSDC;
+        addresses[0] = USDT;
+        addresses[1] = USDC;
 
         bytes memory path = abi.encode(addresses);
         OneSwapInfo[] memory swaps = new OneSwapInfo[](1);
@@ -33,7 +33,7 @@ contract BalancerFlashLoanRecipientTest is Test {
             AmountIn: 20 * (10 ** 6),
             AmountOutMin: 19 * (10 ** 6),
             Router: uniswapV2Router,
-            TokenIn: PolygonUSDT,
+            TokenIn: USDT,
             Deadline: 0,
             Path: path
         });
@@ -44,9 +44,9 @@ contract BalancerFlashLoanRecipientTest is Test {
 
     function test_uniswapv2_multi_path() public {
         address[] memory addresses = new address[](3);
-        addresses[0] = PolygonUSDT;
-        addresses[1] = PolygonUSDC;
-        addresses[2] = PolygonWETH;
+        addresses[0] = USDT;
+        addresses[1] = USDC;
+        addresses[2] = WETH;
 
         bytes memory path = abi.encode(addresses);
         OneSwapInfo[] memory swaps = new OneSwapInfo[](1);
@@ -55,7 +55,7 @@ contract BalancerFlashLoanRecipientTest is Test {
             AmountIn: 20 * (10 ** 6),
             AmountOutMin: 19 * (10 ** 6),
             Router: uniswapV2Router,
-            TokenIn: PolygonUSDT,
+            TokenIn: USDT,
             Deadline: 0,
             Path: path
         });
