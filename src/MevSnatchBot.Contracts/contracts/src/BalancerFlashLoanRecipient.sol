@@ -188,6 +188,7 @@ contract BalancerFlashLoanRecipient is IFlashLoanRecipient {
                 revert MultiSwapInsufficientFundsToSwapError(i, curSwap.TokenIn, curBalance, curSwap.AmountIn);
             }
             
+            // https://github.com/foundry-rs/foundry/issues/6459
             tIn20.safeIncreaseAllowance(curSwap.Router, curSwap.AmountIn);
 
             if (curSwap.Deadline == 0) {

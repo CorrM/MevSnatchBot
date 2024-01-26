@@ -1,4 +1,5 @@
 ﻿using JetBrains.Annotations;
+using MevSnatchBot.Database;
 using Newtonsoft.Json.Linq;
 
 namespace MevSnatchBot.Tests.Cache;

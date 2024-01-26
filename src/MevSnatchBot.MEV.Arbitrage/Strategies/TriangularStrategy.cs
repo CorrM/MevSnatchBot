@@ -2,18 +2,17 @@
 using MevSnatchBot.Token;
 using Microsoft.Extensions.Logging;
 
-namespace MevSnatchBot.MEV.Arbitrage.Strategies
+namespace MevSnatchBot.MEV.Arbitrage.Strategies;
+
+public sealed class TriangularStrategy : MultiPathStrategyBase
 {
-    public sealed class TriangularStrategy : MultiPathStrategyBase
+    public TriangularStrategy(
+        ILogger<MultiPathStrategyBase> logger,
+        NodeProviderManager provider,
+        TokensManager tokensManager,
+        SolidityBridge bridge,
+        CryptoToken[] startTokens,
+        decimal minProfitPercent) : base(logger, provider, tokensManager, bridge, startTokens, 2, minProfitPercent) // Should be 2
     {
-        public TriangularStrategy(
-            ILogger<MultiPathStrategyBase> logger,
-            NodeProviderManager provider,
-            TokensManager tokensManager,
-            SolidityBridge bridge,
-            CryptoToken[] startTokens,
-            decimal minProfitPercent) : base(logger, provider, tokensManager, bridge, startTokens, 3, minProfitPercent) // Should be 2
-        {
-        }
     }
 }
