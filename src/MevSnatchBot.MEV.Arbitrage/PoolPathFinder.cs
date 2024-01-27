@@ -22,7 +22,7 @@ public sealed class PoolPathFinder
         _tokenPools = tokenPools;
     }
 
-    public List<DexTokenPathItem[]> GeneratePaths(CryptoToken inputToken, CryptoToken outputToken, int maxMultiHop)
+    public List<DexTokenPathItem[]> GenerateRoute(CryptoToken inputToken, CryptoToken outputToken, int maxMultiHop)
     {
         var arbitragePaths = new List<DexTokenPathItem[]>();
         var visitedPairs = new HashSet<DexTokenPoolBase>();

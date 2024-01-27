@@ -111,9 +111,10 @@ public abstract class StrategyBase
                 profit = await Bridge.Simulate_GetLoanThenSwapChainAsync(LoanProvider.Balancer, oneSwapInfos).ConfigureAwait(false);
                 if (profit <= 0)
                 {
+                    IEnumerable<string> selectMany = swaps.SelectMany(s => s.Route.Select(r => r.ZeroAreInput ? $"{r.Pool.Token0.Symbol}/{r.Pool.Token1.Symbol}" : $"{r.Pool.Token1.Symbol}/{r.Pool.Token0.Symbol}"));
                     _logger.LogError(
                         "[Strategy] There is no profit ({Path})",
-                        string.Join(" -> ", swaps.Select(s => s.Path[0].Symbol))
+                        string.Join(" -> ", selectMany)
                     );
                     return null;
                 }

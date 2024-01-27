@@ -137,9 +137,9 @@ public abstract class MultiPathStrategyBase : StrategyBase
         return (ea, eb);
     }
 
-    private async ValueTask TradeCreatorAsync(DexTokenPathItem[] path, CryptoToken outputToken)
+    private async ValueTask TradeCreatorAsync(DexTokenPathItem[] route, CryptoToken outputToken)
     {
-        DexTokenPoolBase[] pools = path.Select(p => p.Pool).ToArray();
+        DexTokenPoolBase[] pools = route.Select(p => p.Pool).ToArray();
         (BigInteger? ea, BigInteger? eb) = GetEaEb(outputToken, pools);
         if (ea is null || eb is null || ea >= eb)
         {
@@ -152,67 +152,54 @@ public abstract class MultiPathStrategyBase : StrategyBase
             return;
         }
 
-        /*var swaps = new List<ArbitrageSwapData>(route.Length);
-        if (Array.TrueForAll(route, p => p.Dex == route[0].Dex))
+        var swaps = new List<ArbitrageSwapData>(route.Length);
+        if (Array.TrueForAll(route, p => p.Pool.Dex == route[0].Pool.Dex))
         {
             // TODO: Maybe remove `GetAmountOutByCustomReserves` in the future
-            BigInteger curOutputAmount = route[0].Dex.GetAmountOutByCustomReserves(optimalAmountIn, ea.Value, eb.Value);
+            BigInteger curOutputAmount = route[0].Pool.Dex.GetAmountOutByCustomReserves(optimalAmountIn, ea.Value, eb.Value);
             if (curOutputAmount <= 0)
             {
-                return null;
-            }
-
-            var swapPath = new DexTokenPathItem[route.Length];
-            for (int i = 0; i < route.Length; i++)
-            {
-                DexTokenPoolBase routePool = route[i];
-
-                bool zeroAreInput = path[i] == routePool.Token0;
-                swapPath[i] = new DexTokenPathItem()
-                {
-                    Pool = routePool,
-                    ZeroAreInput = zeroAreInput
-                };
+                return;
             }
 
             var swapInfo = new ArbitrageSwapData()
             {
-                Dex = route[0].Dex,
-                Path = path,
+                Dex = route[0].Pool.Dex,
                 Route = route,
-                Swap = route[0].Dex.MakeSwapInfo(swapPath, optimalAmountIn, curOutputAmount)
+                Swap = route[0].Pool.Dex.MakeSwapInfo(route, optimalAmountIn, curOutputAmount)
             };
             swaps.Add(swapInfo);
         }
         else
         {
             BigInteger curInputAmount = optimalAmountIn;
-            for (int i = 0; i < route.Length; i++)
+            foreach (DexTokenPathItem r in route)
             {
-                DexTokenPoolBase routePool = route[i];
-
-                BigInteger curOutputAmount = await routePool.Dex.GetAmountsOutAsync(curInputAmount, path[i], path[i + 1]).ConfigureAwait(false);
-                if (curOutputAmount <= 0)
+                CryptoToken curInput;
+                CryptoToken curOutput;
+                if (r.ZeroAreInput)
                 {
-                    return null;
+                    curInput = r.Pool.Token0;
+                    curOutput = r.Pool.Token1;
+                }
+                else
+                {
+                    curInput = r.Pool.Token1;
+                    curOutput = r.Pool.Token0;
                 }
 
-                bool zeroAreInput = path[i] == routePool.Token0;
-                var swapPath = new DexTokenPathItem[]
+                BigInteger curOutputAmount = await r.Pool.Dex.GetAmountsOutAsync(curInputAmount, curInput, curOutput).ConfigureAwait(false);
+                if (curOutputAmount <= 0)
                 {
-                    new()
-                    {
-                        Pool = routePool,
-                        ZeroAreInput = zeroAreInput
-                    }
-                };
+                    return;
+                }
 
+                DexTokenPathItem[] curSwapRoute = [r];
                 var swapInfo = new ArbitrageSwapData()
                 {
-                    Dex = routePool.Dex,
-                    Path = [path[i], path[i + 1]],
-                    Route = [routePool],
-                    Swap = routePool.Dex.MakeSwapInfo(swapPath, curInputAmount, curOutputAmount)
+                    Dex = r.Pool.Dex,
+                    Route = curSwapRoute,
+                    Swap = r.Pool.Dex.MakeSwapInfo(curSwapRoute, curInputAmount, curOutputAmount)
                 };
                 swaps.Add(swapInfo);
 
@@ -232,7 +219,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
         BigInteger gas = 280_000;
         BigInteger gasPrice = Provider.GasPrice;
         (decimal profitInNativeToken, decimal networkCostInNativeToken) =
-            await GetProfitAndNetworkCostInNaiveTokenAsync(route[0].Dex, gas, gasPrice, profitAmount, outputToken).ConfigureAwait(false);
+            await GetProfitAndNetworkCostInNaiveTokenAsync(route[0].Pool.Dex, gas, gasPrice, profitAmount, outputToken).ConfigureAwait(false);
         if (networkCostInNativeToken >= profitInNativeToken)
         {
             return;
@@ -249,7 +236,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
         decimal netProfitInNativeToken = profitInNativeToken - networkCostInNativeToken;
         _logger.LogInformation(
             "{DexName} Potential gross profit ({Percent}%): {GrossProfit} {OutputToken} ({ProfitInNativeToken} {nativeToken} net profit) GAS({Gas}) COST({Cost})",
-            route[0].Dex.Name,
+            route[0].Pool.Dex.Name,
             Math.Round(profitPercent, 3),
             Math.Round(profitCount, 7),
             outputToken.Symbol,
@@ -262,7 +249,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
         // Execute the trade as soon as possible
 #pragma warning disable CS4014
         DoSwapsAsync(swaps); // Fire and forget
-#pragma warning restore CS4014*/
+#pragma warning restore CS4014
     }
 
     public override async Task RunAsync(IDexProtocol[] dexes, CancellationToken cancellationToken)
@@ -271,15 +258,15 @@ public abstract class MultiPathStrategyBase : StrategyBase
         var arbitrageFinder = new PoolPathFinder(pools);
 
         // TODO: FindArbitrage should be called GeneratePaths and it called only once
-        var generatedPaths = new Dictionary<CryptoToken, List<DexTokenPathItem[]>>();
+        var generatedRoutes = new Dictionary<CryptoToken, List<DexTokenPathItem[]>>();
         _startTokens.AsParallel()
             .WithDegreeOfParallelism(Environment.ProcessorCount)
             .ForAll(token =>
                 {
-                    List<DexTokenPathItem[]> path = arbitrageFinder.GeneratePaths(token, token, _hopsCount);
-                    lock (generatedPaths)
+                    List<DexTokenPathItem[]> path = arbitrageFinder.GenerateRoute(token, token, _hopsCount);
+                    lock (generatedRoutes)
                     {
-                        generatedPaths.Add(token, path);
+                        generatedRoutes.Add(token, path);
                     }
                 }
             );
@@ -287,11 +274,11 @@ public abstract class MultiPathStrategyBase : StrategyBase
         while (!cancellationToken.IsCancellationRequested)
         {
             var sw = Stopwatch.StartNew();
-            foreach ((CryptoToken token, List<DexTokenPathItem[]> possiblePaths) in generatedPaths)
+            foreach ((CryptoToken token, List<DexTokenPathItem[]> possiblePaths) in generatedRoutes)
             {
-                foreach (DexTokenPathItem[] path in possiblePaths)
+                foreach (DexTokenPathItem[] route in possiblePaths)
                 {
-                    await TradeCreatorAsync(path, token).ConfigureAwait(false);
+                    await TradeCreatorAsync(route, token).ConfigureAwait(false);
                 }
             }
 

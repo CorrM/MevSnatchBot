@@ -61,18 +61,17 @@ class UniswapV2DexProtocolMock : DexProtocolBase<UniswapV2TokenPair>
 public class PoolPathFinderTest
 {
     private readonly ITestOutputHelper _testOutputHelper;
+    private readonly List<DexTokenPoolBase> _tokenPools;
+    private readonly CryptoToken _tokenA;
+    private readonly CryptoToken _tokenB;
+    private readonly CryptoToken _tokenC;
 
     public PoolPathFinderTest(ITestOutputHelper testOutputHelper)
     {
         _testOutputHelper = testOutputHelper;
-    }
 
-    [Fact]
-    public void METHOD()
-    {
         var dex = new UniswapV2DexProtocolMock();
-
-        var tokenA = new CryptoToken()
+        _tokenA = new CryptoToken()
         {
             Name = "TokenA",
             Symbol = "TA",
@@ -81,7 +80,8 @@ public class PoolPathFinderTest
             Network = CryptoNetwork.Ethereum,
             TokenService = null
         };
-        var tokenB = new CryptoToken
+
+        _tokenB = new CryptoToken
         {
             Name = "TokenB",
             Symbol = "TB",
@@ -90,7 +90,7 @@ public class PoolPathFinderTest
             Network = CryptoNetwork.Ethereum,
             TokenService = null
         };
-        var tokenC = new CryptoToken
+        _tokenC = new CryptoToken
         {
             Name = "TokenC",
             Symbol = "TC",
@@ -100,44 +100,48 @@ public class PoolPathFinderTest
             TokenService = null
         };
 
-        var tokenPools = new List<DexTokenPoolBase>
+        _tokenPools = new List<DexTokenPoolBase>
         {
             new UniswapV2TokenPair()
             {
-                Token0 = tokenA,
-                Token1 = tokenB,
+                Token0 = _tokenA,
+                Token1 = _tokenB,
                 Dex = dex,
                 Network = CryptoNetwork.Ethereum,
                 ContractAddress = "0x1"
             },
             new UniswapV2TokenPair()
             {
-                Token0 = tokenB,
-                Token1 = tokenA,
+                Token0 = _tokenB,
+                Token1 = _tokenA,
                 Dex = dex,
                 Network = CryptoNetwork.Ethereum,
                 ContractAddress = "0x2"
             },
             new UniswapV2TokenPair()
             {
-                Token0 = tokenB,
-                Token1 = tokenC,
+                Token0 = _tokenB,
+                Token1 = _tokenC,
                 Dex = dex,
                 Network = CryptoNetwork.Ethereum,
                 ContractAddress = "0x3"
             },
             new UniswapV2TokenPair()
             {
-                Token0 = tokenC,
-                Token1 = tokenA,
+                Token0 = _tokenC,
+                Token1 = _tokenA,
                 Dex = dex,
                 Network = CryptoNetwork.Ethereum,
                 ContractAddress = "0x4"
             }
         };
+    }
 
-        var arbitrageFinder = new PoolPathFinder(tokenPools);
-        List<DexTokenPathItem[]> arbitrageTrades = arbitrageFinder.GeneratePaths(tokenA, tokenA, 1);
+    [Fact]
+    public void METHOD()
+    {
+        var poolPathFinder = new PoolPathFinder(_tokenPools);
+        List<DexTokenPathItem[]> arbitrageTrades = poolPathFinder.GenerateRoute(_tokenA, _tokenA, 1);
         Assert.Equal(2, arbitrageTrades.Count);
 
         if (arbitrageTrades.Count > 0)
@@ -154,7 +158,7 @@ public class PoolPathFinderTest
             _testOutputHelper.WriteLine("No Arbitrage Found");
         }
 
-        arbitrageTrades = arbitrageFinder.GeneratePaths(tokenA, tokenA, 2);
+        arbitrageTrades = poolPathFinder.GenerateRoute(_tokenA, _tokenA, 2);
         Assert.Equal(6, arbitrageTrades.Count);
     }
 }
