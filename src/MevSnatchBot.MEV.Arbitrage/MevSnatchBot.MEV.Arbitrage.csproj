@@ -12,4 +12,8 @@
         <ProjectReference Include="..\MevSnatchBot\MevSnatchBot.csproj"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <PackageReference Include="AsyncEnumerator" Version="4.0.2"/>
+    </ItemGroup>
+
 </Project>

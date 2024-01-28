@@ -52,7 +52,7 @@ internal static class Program
         return true;
     }
 
-    private static List<IDexProtocol> GetDexes(Config config, ILoggerFactory loggerFactory, NodeProviderManager nodeProviderManager)
+    private static IDexProtocol[] GetDexes(Config config, ILoggerFactory loggerFactory, NodeProviderManager nodeProviderManager)
     {
         var dexList = new List<IDexProtocol>();
         foreach (ConfigDex configDex in config.Dexes)
@@ -96,13 +96,13 @@ internal static class Program
             dexList.Add(dexProtocol);
         }
 
-        return dexList;
+        return dexList.ToArray();
     }
 
     private static async Task<bool> InitializeDexesAsync(
         Logger logger,
         DatabaseManager db,
-        List<IDexProtocol> dexes,
+        IDexProtocol[] dexes,
         TokensManager tokensManager,
         CancellationToken cancellationToken)
     {
@@ -266,14 +266,14 @@ internal static class Program
         }
 
         // Dexes
-        List<IDexProtocol> dexList = GetDexes(config, loggerFactory, provider);
-        if (dexList.Count == 0)
+        IDexProtocol[] dexList = GetDexes(config, loggerFactory, provider);
+        if (dexList.Length == 0)
         {
             logger.Error("No dexes found for network '{Network}'", provider.Network);
             return 1;
         }
 
-        logger.Information("Initializing {DexesCount} dexes", dexList.Count);
+        logger.Information("Initializing {DexesCount} dexes", dexList.Length);
         if (!await InitializeDexesAsync(logger, db, dexList, tokensManager, cancellationTokenSource.Token).ConfigureAwait(false))
         {
             logger.Error("Failed to initialize dexes");
@@ -304,6 +304,7 @@ internal static class Program
             provider,
             tokensManager,
             solidityBridge,
+            dexList,
             startTokens,
             0.01m
         );

@@ -1,4 +1,5 @@
-﻿using MevSnatchBot.Provider;
+﻿using MevSnatchBot.Dexes;
+using MevSnatchBot.Provider;
 using MevSnatchBot.Token;
 using Microsoft.Extensions.Logging;
 
@@ -11,8 +12,10 @@ public sealed class TriangularStrategy : MultiPathStrategyBase
         NodeProviderManager provider,
         TokensManager tokensManager,
         SolidityBridge bridge,
+        IDexProtocol[] dexes,
         CryptoToken[] startTokens,
-        decimal minProfitPercent) : base(logger, provider, tokensManager, bridge, startTokens, 4, minProfitPercent) // Should be 2
+        decimal minProfitPercent)
+        : base(logger, provider, tokensManager, bridge, dexes, startTokens, 2, minProfitPercent) // Should be 2
     {
     }
 }

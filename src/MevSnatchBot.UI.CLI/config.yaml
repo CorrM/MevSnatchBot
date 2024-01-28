@@ -447,19 +447,19 @@ tokens:
       address: '0x38E68A37E401F7271568CecaAc63c6B1e19130B4'
 
 settings:
-  network: Ethereum
+  network: Polygon
   providers:
     #- Local
     - Alchemy
     - Infura
   startTokens:
     - WETH
+    - WMATIC
     - USDT
     - USDC
     - DAI
   tokens:
     - SUSHI
-    - WETH
     - WBTC
     - QUICK
     - SNX
@@ -490,12 +490,12 @@ settings:
     - MASK
     - UNI
     - wstETH
-    - cvxCRV
-    - HAPI
-    - MCADE
-    - SAVM
-    - LAKE
-    - BNB
-    - ALT
-    - AIT
-    - BANANA
+    #- cvxCRV
+    #- HAPI
+    #- MCADE
+    #- SAVM
+    #- LAKE
+    #- BNB
+    #- ALT
+    #- AIT
+    #- BANANA

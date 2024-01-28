@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Numerics;
+using Dasync.Collections;
 using MevSnatchBot.Dexes;
 using MevSnatchBot.Provider;
 using MevSnatchBot.Token;
@@ -22,6 +23,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
     /// <param name="provider"></param>
     /// <param name="tokensManager"></param>
     /// <param name="bridge"></param>
+    /// <param name="dexes"></param>
     /// <param name="startTokens"></param>
     /// <param name="hopsCount"></param>
     /// <param name="minProfitPercent"></param>
@@ -40,10 +42,11 @@ public abstract class MultiPathStrategyBase : StrategyBase
         NodeProviderManager provider,
         TokensManager tokensManager,
         SolidityBridge bridge,
+        IDexProtocol[] dexes,
         CryptoToken[] startTokens,
         int hopsCount,
         decimal minProfitPercent)
-        : base(logger, provider, tokensManager, bridge)
+        : base(logger, provider, tokensManager, bridge, dexes)
     {
         if (minProfitPercent < 0.01m)
         {
@@ -137,19 +140,21 @@ public abstract class MultiPathStrategyBase : StrategyBase
         return (ea, eb);
     }
 
-    private async ValueTask TradeCreatorAsync(DexTokenPathItem[] route, CryptoToken outputToken)
+    private async ValueTask<(List<ArbitrageSwapData> Swaps, decimal ProfitPercent)?> TradeCreatorAsync(
+        DexTokenPathItem[] route,
+        CryptoToken outputToken)
     {
         DexTokenPoolBase[] pools = route.Select(p => p.Pool).ToArray();
         (BigInteger? ea, BigInteger? eb) = GetEaEb(outputToken, pools);
         if (ea is null || eb is null || ea >= eb)
         {
-            return;
+            return null;
         }
 
         BigInteger optimalAmountIn = GetOptimalInputAmount(pools[0], ea.Value, eb.Value);
         if (optimalAmountIn <= 0)
         {
-            return;
+            return null;
         }
 
         var swaps = new List<ArbitrageSwapData>(route.Length);
@@ -159,7 +164,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
             BigInteger curOutputAmount = route[0].Pool.Dex.GetAmountOutByCustomReserves(optimalAmountIn, ea.Value, eb.Value);
             if (curOutputAmount <= 0)
             {
-                return;
+                return null;
             }
 
             var swapInfo = new ArbitrageSwapData()
@@ -191,7 +196,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
                 BigInteger curOutputAmount = await r.Pool.Dex.GetAmountsOutAsync(curInputAmount, curInput, curOutput).ConfigureAwait(false);
                 if (curOutputAmount <= 0)
                 {
-                    return;
+                    return null;
                 }
 
                 DexTokenPathItem[] curSwapRoute = [r];
@@ -212,17 +217,17 @@ public abstract class MultiPathStrategyBase : StrategyBase
         BigInteger profitAmount = finalOutputAmount - optimalAmountIn;
         if (profitAmount <= 0)
         {
-            return;
+            return null;
         }
 
         //BigInteger gas = Math.Max(route.Length * 100_000, 380_000); // Should be 180_000 but maybe its too much and let it try simulate it
         BigInteger gas = 280_000;
         BigInteger gasPrice = Provider.GasPrice;
         (decimal profitInNativeToken, decimal networkCostInNativeToken) =
-            await GetProfitAndNetworkCostInNaiveTokenAsync(route[0].Pool.Dex, gas, gasPrice, profitAmount, outputToken).ConfigureAwait(false);
+            await GetProfitAndNetworkCostInNaiveTokenAsync(gas, gasPrice, profitAmount, outputToken).ConfigureAwait(false);
         if (networkCostInNativeToken >= profitInNativeToken)
         {
-            return;
+            return null;
         }
 
         decimal optimalCountIn = outputToken.ConvertToDecimals(optimalAmountIn);
@@ -230,7 +235,7 @@ public abstract class MultiPathStrategyBase : StrategyBase
         decimal profitPercent = (profitCount / optimalCountIn) * 100m;
         if (_minProfitPercent > profitPercent)
         {
-            return;
+            return null;
         }
 
         decimal netProfitInNativeToken = profitInNativeToken - networkCostInNativeToken;
@@ -246,15 +251,12 @@ public abstract class MultiPathStrategyBase : StrategyBase
             Math.Round(networkCostInNativeToken, 4)
         );
 
-        // Execute the trade as soon as possible
-#pragma warning disable CS4014
-        DoSwapsAsync(swaps); // Fire and forget
-#pragma warning restore CS4014
+        return (swaps, profitPercent);
     }
 
-    public override async Task RunAsync(IDexProtocol[] dexes, CancellationToken cancellationToken)
+    public override async Task RunAsync(CancellationToken cancellationToken)
     {
-        List<DexTokenPoolBase> pools = dexes.SelectMany(d => d.Pools).ToList();
+        List<DexTokenPoolBase> pools = Dexes.SelectMany(d => d.Pools).ToList();
         var arbitrageFinder = new PoolPathFinder(pools);
 
         // TODO: FindArbitrage should be called GeneratePaths and it called only once
@@ -271,18 +273,49 @@ public abstract class MultiPathStrategyBase : StrategyBase
                 }
             );
 
+        var trades = new List<List<ArbitrageSwapData>>(20);
         while (!cancellationToken.IsCancellationRequested)
         {
             var sw = Stopwatch.StartNew();
             foreach ((CryptoToken token, List<DexTokenPathItem[]> possiblePaths) in generatedRoutes)
             {
-                foreach (DexTokenPathItem[] route in possiblePaths)
-                {
-                    await TradeCreatorAsync(route, token).ConfigureAwait(false);
-                }
+                await possiblePaths.ParallelForEachAsync(
+                    async route =>
+                    {
+                        (List<ArbitrageSwapData> Swaps, decimal ProfitPercent)? pathTrades =
+                            await TradeCreatorAsync(route, token).ConfigureAwait(false);
+
+                        if (pathTrades is null)
+                        {
+                            return;
+                        }
+
+                        lock (trades)
+                        {
+                            trades.Add(pathTrades.Value.Swaps);
+                        }
+                    },
+                    Environment.ProcessorCount,
+                    cancellationToken
+                ).ConfigureAwait(false);
             }
 
             sw.Stop();
+
+            if (trades.Count > 0)
+            {
+                List<ArbitrageSwapData> tradeToDo = trades
+                    .OrderByDescending(t => t[^1].Swap.AmountOutMin - t[0].Swap.AmountIn)
+                    .First();
+                // Execute the trade
+                (string Transaction, decimal NetProfitInNativeToken)? result = await DoSwapsAsync(tradeToDo).ConfigureAwait(false);
+                if (result.HasValue)
+                {
+                    Console.WriteLine(result.Value.Transaction);
+                }
+
+                trades.Clear();
+            }
 
             _logger.LogInformation(
                 "[Strategy] Search opportunities took {Time}ms. ({TimePerOneToken}ms per token) [{ThreadId}]",

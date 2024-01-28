@@ -13,17 +13,55 @@ namespace MevSnatchBot.MEV.Arbitrage.Strategies;
 public abstract class StrategyBase
 {
     private readonly ILogger _logger;
+    private readonly IDictionary<CryptoToken, IDexProtocol> _gasCalculatorDexes;
 
     protected NodeProviderManager Provider { get; }
     protected TokensManager Tokens { get; }
     protected SolidityBridge Bridge { get; }
+    protected IDexProtocol[] Dexes { get; }
 
-    protected StrategyBase(ILogger logger, NodeProviderManager provider, TokensManager tokensManager, SolidityBridge bridge)
+    protected StrategyBase(
+        ILogger logger,
+        NodeProviderManager provider,
+        TokensManager tokensManager,
+        SolidityBridge bridge,
+        IDexProtocol[] dexes)
     {
         _logger = logger;
+        _gasCalculatorDexes = new Dictionary<CryptoToken, IDexProtocol>();
+
         Provider = provider;
         Tokens = tokensManager;
         Bridge = bridge;
+        Dexes = dexes;
+    }
+
+    private IDexProtocol GetGasCalculatorDex(CryptoToken inputToken)
+    {
+        lock (_gasCalculatorDexes)
+        {
+            if (_gasCalculatorDexes.TryGetValue(inputToken, out IDexProtocol? value))
+            {
+                return value;
+            }
+
+            foreach (IDexProtocol dex in Dexes)
+            {
+                foreach (DexTokenPoolBase pool in dex.Pools)
+                {
+                    if (pool.Token0 != inputToken && pool.Token1 != inputToken)
+                    {
+                        continue;
+                    }
+
+                    _gasCalculatorDexes.Add(inputToken, dex);
+
+                    return dex;
+                }
+            }
+        }
+
+        throw new Exception("No gas calculator dex found.");
     }
 
     protected static decimal CalcTradeVolume(
@@ -53,7 +91,6 @@ public abstract class StrategyBase
     }
 
     protected async ValueTask<(decimal Profit, decimal NetworkCost)> GetProfitAndNetworkCostInNaiveTokenAsync(
-        IDexProtocol dex,
         BigInteger gas,
         BigInteger gasPrice,
         BigInteger profit,
@@ -69,7 +106,7 @@ public abstract class StrategyBase
         }
         else
         {
-            profitInNativeTokenAmount = await dex.GetAmountsOutAsync(
+            profitInNativeTokenAmount = await GetGasCalculatorDex(profitToken).GetAmountsOutAsync(
                 profit,
                 profitToken,
                 nativeToken
@@ -113,7 +150,8 @@ public abstract class StrategyBase
                 {
                     IEnumerable<string> selectMany = swaps.SelectMany(s => s.Route.Select(r => r.ZeroAreInput ? $"{r.Pool.Token0.Symbol}/{r.Pool.Token1.Symbol}" : $"{r.Pool.Token1.Symbol}/{r.Pool.Token0.Symbol}"));
                     _logger.LogError(
-                        "[Strategy] There is no profit ({Path})",
+                        "[Strategy] There is no profit [{Profit}] ({Path})",
+                        profit,
                         string.Join(" -> ", selectMany)
                     );
                     return null;
@@ -260,7 +298,6 @@ public abstract class StrategyBase
 
             // Is it profitable ?
             (decimal profitInNativeToken, decimal networkCostInNativeToken) = await GetProfitAndNetworkCostInNaiveTokenAsync(
-                swaps[0].Dex,
                 gas,
                 gasPrice,
                 profit, // profit
@@ -309,5 +346,5 @@ public abstract class StrategyBase
         }
     }
 
-    public abstract Task RunAsync(IDexProtocol[] dexes, CancellationToken cancellationToken);
+    public abstract Task RunAsync(CancellationToken cancellationToken);
 }

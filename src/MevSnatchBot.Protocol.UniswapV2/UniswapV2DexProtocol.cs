@@ -329,7 +329,6 @@ public sealed class UniswapV2DexProtocol : DexProtocolBase<UniswapV2TokenPair>
         BigRational reserveIn = tokenPair.Token0 == tokenIn ? tokenPair.Reserve0 : tokenPair.Reserve1;
         BigRational reserveOut = tokenPair.Token0 == tokenOut ? tokenPair.Reserve0 : tokenPair.Reserve1;
         BigRational amountOut = reserveOut * amountIn * _protocolFee.Numerator / (reserveIn * _protocolFee.Denominator + amountIn * _protocolFee.Numerator);
-
         if (amountOut == 0)
         {
             throw new InvalidOperationException("Amount out is zero, Use BigRational instead maybe fix the problem");

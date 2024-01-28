@@ -114,7 +114,7 @@ namespace MevSnatchBot.MEV.Arbitrage
                 TaskScheduler.Default
             );
 
-            await _strategy.RunAsync(_dexes, cancellationToken).ConfigureAwait(false);
+            await _strategy.RunAsync(cancellationToken).ConfigureAwait(false);
             await tk1.ConfigureAwait(false);
 
             _running = false;
